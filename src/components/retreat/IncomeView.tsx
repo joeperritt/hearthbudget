@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { supabase } from '@/integrations/supabase/client';
 import { Plus, X } from 'lucide-react';
 import { SubHeader, YearSelect } from './SubHeader';
 import { DepositsDialog } from './DepositsDialog';
@@ -10,7 +11,13 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 
 interface Source { id: string; year: number; name: string; sort_order: number; deposits_per_month: number }
-interface Deposit { id: string; entry_id: string; label: string; amount: number; sort_order: number }
+interface Deposit { id: string; entry_id: string; label: string; amount: number; sort_order: number; source?: string; skipped?: boolean }
+
+/** Adds any bank paychecks matching an income source's bank rule (idempotent; never re-adds removed ones). */
+export async function syncBankIncome(): Promise<number> {
+  const { data, error } = await (supabase as any).rpc('sync_bank_income');
+  return error ? 0 : Number(data ?? 0);
+}
 interface Entry { id: string; source_id: string; month: number; amount: number }
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -18,6 +25,7 @@ export function IncomeView({ onBack }: { onBack: () => void }) {
   const sources = useTable<Source>('income_sources', 'sort_order');
   const entries = useTable<Entry>('income_entries', 'month');
   const deposits = useTable<Deposit>('income_deposits', 'sort_order');
+  useEffect(() => { syncBankIncome().then(n => { if (n > 0) { entries.reload(); deposits.reload(); } }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [settings, setSettings] = useState<{ s: Source; n: string } | null>(null);
   const thisYear = new Date().getFullYear();
   const years = useMemo(() => [...new Set([...sources.rows.map(s => s.year), thisYear, thisYear + 1])].sort((a, b) => b - a), [sources.rows, thisYear]);
@@ -76,13 +84,13 @@ export function IncomeView({ onBack }: { onBack: () => void }) {
 
       <DepositsDialog open={!!edit} title={edit ? `${edit.s.name} · ${MONTHS[edit.m - 1]} ${y}` : ''} slots={edit?.s.deposits_per_month ?? 1}
         initial={(() => { if (!edit) return []; const e = val(edit.s.id, edit.m); if (!e) return [];
-          const d = deposits.rows.filter(x => x.entry_id === e.id).sort((a, b) => a.sort_order - b.sort_order);
-          return d.length ? d.map(x => ({ id: x.id, label: x.label, amount: String(x.amount) })) : [{ label: 'Paycheck 1', amount: String(e.amount) }]; })()}
+          const all = deposits.rows.filter(x => x.entry_id === e.id); const d = all.filter(x => !x.skipped).sort((a, b) => a.sort_order - b.sort_order);
+          return d.length || all.length ? d.map(x => ({ id: x.id, label: x.label, amount: String(x.amount), bank: x.source === 'bank' })) : [{ label: 'Paycheck 1', amount: String(e.amount) }]; })()}
         onClose={() => setEdit(null)} onSave={async rows => {
           if (!edit) return;
           const keep = rows.filter(r => r.amount != null);
           let e = val(edit.s.id, edit.m);
-          const old = e ? deposits.rows.filter(x => x.entry_id === e!.id) : [];
+          const old = e ? deposits.rows.filter(x => x.entry_id === e!.id && !x.skipped) : [];
           if (keep.length && !e) {
             const { data, error } = await db('income_entries').insert({ source_id: edit.s.id, month: edit.m, amount: keep.reduce((t, r) => t + (r.amount ?? 0), 0) }).select().single();
             if (error || !data) { await run(Promise.resolve({ error })); return; }
@@ -94,7 +102,7 @@ export function IncomeView({ onBack }: { onBack: () => void }) {
             else await run(db('income_deposits').insert({ ...row, entry_id: e!.id }));
           }
           const gone = old.filter(o => !keep.some(r => r.id === o.id));
-          for (const o of gone) await run(db('income_deposits').delete().eq('id', o.id));
+          for (const o of gone) await run(o.source === 'bank' ? db('income_deposits').update({ skipped: true }).eq('id', o.id) : db('income_deposits').delete().eq('id', o.id));
           if (!keep.length && e && old.length === 0) await run(db('income_entries').delete().eq('id', e.id));
           await Promise.all([entries.reload(), deposits.reload()]);
         }} />

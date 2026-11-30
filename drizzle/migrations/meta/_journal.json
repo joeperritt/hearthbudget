@@ -134,6 +134,13 @@
       "when": 1796074516849,
       "tag": "0018_income_deposits",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796074859720,
+      "tag": "0019_bank_income_sync",
+      "breakpoints": true
     }
   ]
 }

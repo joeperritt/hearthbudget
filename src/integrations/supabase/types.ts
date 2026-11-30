@@ -905,7 +905,11 @@ export type Database = {
           household_id: string
           id: string
           label: string
+          pay_date: string | null
+          skipped: boolean
           sort_order: number
+          source: string
+          transaction_ref: string | null
           updated_at: string
         }
         Insert: {
@@ -915,7 +919,11 @@ export type Database = {
           household_id: string
           id?: string
           label?: string
+          pay_date?: string | null
+          skipped?: boolean
           sort_order?: number
+          source?: string
+          transaction_ref?: string | null
           updated_at?: string
         }
         Update: {
@@ -925,7 +933,11 @@ export type Database = {
           household_id?: string
           id?: string
           label?: string
+          pay_date?: string | null
+          skipped?: boolean
           sort_order?: number
+          source?: string
+          transaction_ref?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -978,6 +990,8 @@ export type Database = {
       }
       income_sources: {
         Row: {
+          bank_account: string | null
+          bank_match: string | null
           created_at: string
           deposits_per_month: number
           household_id: string
@@ -988,6 +1002,8 @@ export type Database = {
           year: number
         }
         Insert: {
+          bank_account?: string | null
+          bank_match?: string | null
           created_at?: string
           deposits_per_month?: number
           household_id: string
@@ -998,6 +1014,8 @@ export type Database = {
           year: number
         }
         Update: {
+          bank_account?: string | null
+          bank_match?: string | null
           created_at?: string
           deposits_per_month?: number
           household_id?: string
@@ -2073,6 +2091,7 @@ export type Database = {
         Args: { _action: string; _todo_id: string }
         Returns: string
       }
+      sync_bank_income: { Args: never; Returns: number }
       todo_reminders_due: { Args: { _at?: string }; Returns: boolean }
       todo_step: { Args: { _d: string; _rule: Json }; Returns: string }
       validate_invite_code: {

@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { fmtCents } from '@/lib/netWorth';
 
-export interface DepositDraft { id?: string; label: string; amount: string }
+export interface DepositDraft { id?: string; label: string; amount: string; bank?: boolean }
 const parse = (s: string) => { const n = Number(s.replace(/[$,\s]/g, '')); return s.trim() === '' || !Number.isFinite(n) ? null : Math.round(n * 100) / 100; };
 
 export function DepositsDialog({ open, title, initial, slots, onClose, onSave }: {
@@ -30,6 +30,7 @@ export function DepositsDialog({ open, title, initial, slots, onClose, onSave }:
           {rows.map((r, i) => (
             <div key={i} className="flex items-center gap-2">
               <Input aria-label={`Deposit ${i + 1} label`} value={r.label} maxLength={40} className="flex-1" onChange={e => setRows(rows.map((x, j) => j === i ? { ...x, label: e.target.value } : x))} />
+              {r.bank && <span className="text-[10px] uppercase tracking-wide rounded bg-secondary px-1.5 py-0.5 text-muted-foreground">Bank</span>}
               <Input aria-label={`Deposit ${i + 1} amount`} inputMode="decimal" placeholder="0.00" value={r.amount} className="w-28 text-right" autoFocus={i === 0} onChange={e => setRows(rows.map((x, j) => j === i ? { ...x, amount: e.target.value } : x))} />
               <button aria-label={`Remove deposit ${i + 1}`} onClick={() => setRows(rows.filter((_, j) => j !== i))} className="text-muted-foreground hover:text-destructive"><X size={14} /></button>
             </div>
