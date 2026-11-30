@@ -7,6 +7,7 @@ import { GIVING_TYPES, GivingEntry, givingTotals } from '@/lib/giving';
 import { RecurringGivingSection, AssignBucketDialog, generateRecurring } from './RecurringGiving';
 import { fmtCents } from '@/lib/netWorth';
 import { nyToday } from '@/lib/habits';
+import { incomeByMonth, yearGivingPercent, pct, fmtPct } from '@/lib/givingPercent';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -23,6 +24,13 @@ export function GivingView({ onBack }: { onBack: () => void }) {
   const y = year ?? years[0];
   const t = givingTotals(data.rows, y);
   const months = Object.keys(t.byMonth).sort().reverse();
+  const incSources = useTable<{ id: string; year: number }>('income_sources', 'sort_order');
+  const incEntries = useTable<{ source_id: string; month: number; amount: number }>('income_entries', 'month');
+  const income = useMemo(() => {
+    const yr = new Map(incSources.rows.map(s => [s.id, s.year]));
+    return incomeByMonth(incEntries.rows.filter(e => yr.has(e.source_id)).map(e => ({ year: yr.get(e.source_id)!, month: e.month, amount: Number(e.amount) })), y);
+  }, [incSources.rows, incEntries.rows, y]);
+  const yp = yearGivingPercent(t.byMonth, income);
   const [edit, setEdit] = useState<Draft | null>(null);
   const [rename, setRename] = useState<string | null>(null);
   const [assign, setAssign] = useState<GivingEntry | null>(null);
@@ -39,6 +47,7 @@ export function GivingView({ onBack }: { onBack: () => void }) {
           <div className="rounded-2xl bg-primary p-4 text-primary-foreground">
             <p className="text-xs uppercase tracking-wider text-primary-foreground/75">{y} total</p>
             <p className="font-display text-3xl font-bold tabular-nums">{$(t.total)}</p>
+            <p className="mt-1 text-xs text-primary-foreground/80">Giving as % of income <span className="font-semibold text-primary-foreground tabular-nums">{fmtPct(yp.percent)}</span>{yp.through ? ` · through ${format(parseISO(`${yp.through}-01`), 'MMMM')}` : ''}</p>
             <div className="mt-3 grid grid-cols-2 gap-2">
               {GIVING_TYPES.filter(k => t.byType[k] || k !== 'Charity - Other').map(k => (
                 <div key={k} className="rounded-lg bg-primary-foreground/10 p-2">
@@ -56,7 +65,7 @@ export function GivingView({ onBack }: { onBack: () => void }) {
             <section key={m} className="rounded-xl border border-border bg-card">
               <div className="flex items-center justify-between px-4 pt-3 pb-1">
                 <h2 className="font-display text-base font-semibold text-foreground">{format(parseISO(`${m}-01`), 'MMMM')}</h2>
-                <span className="text-sm font-semibold tabular-nums text-foreground">{$(t.byMonth[m])}</span>
+                <span className="text-sm tabular-nums text-foreground"><span className="font-semibold">{$(t.byMonth[m])}</span><span className="text-muted-foreground"> · {(() => { const p = pct(t.byMonth[m], income[m]); return p == null ? '–' : `${fmtPct(p)} of income`; })()}</span></span>
               </div>
               <ul className="divide-y divide-border">
                 {t.list.filter(e => e.gift_date.startsWith(m)).sort((a, b) => b.gift_date.localeCompare(a.gift_date)).map(e => (

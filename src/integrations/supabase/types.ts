@@ -897,6 +897,47 @@ export type Database = {
         }
         Relationships: []
       }
+      income_deposits: {
+        Row: {
+          amount: number
+          created_at: string
+          entry_id: string
+          household_id: string
+          id: string
+          label: string
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          entry_id: string
+          household_id: string
+          id?: string
+          label?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          entry_id?: string
+          household_id?: string
+          id?: string
+          label?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "income_deposits_entry_id_fkey"
+            columns: ["entry_id"]
+            isOneToOne: false
+            referencedRelation: "income_entries"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       income_entries: {
         Row: {
           amount: number
@@ -938,6 +979,7 @@ export type Database = {
       income_sources: {
         Row: {
           created_at: string
+          deposits_per_month: number
           household_id: string
           id: string
           name: string
@@ -947,6 +989,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          deposits_per_month?: number
           household_id: string
           id?: string
           name: string
@@ -956,6 +999,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          deposits_per_month?: number
           household_id?: string
           id?: string
           name?: string

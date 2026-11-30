@@ -127,6 +127,13 @@
       "when": 1795745032300,
       "tag": "0017_goal_metric_recurring_giving",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796074516849,
+      "tag": "0018_income_deposits",
+      "breakpoints": true
     }
   ]
 }
