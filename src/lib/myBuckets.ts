@@ -2,15 +2,15 @@
 export type BucketPerson = 'joe' | 'katie';
 export interface BucketSource { id: string; name: string; budgeted: number }
 export interface BucketRow { id: string; name: string; kind: 'variable' | 'fixed'; budget: number; spent: number; remaining: number }
-export interface BucketGroup { key: 'joe' | 'katie' | 'household' | 'giving'; title: string; rows: BucketRow[]; total: number }
+export interface BucketGroup { key: 'joe' | 'katie' | 'household' | 'giving'; title: string; label: string; rows: BucketRow[]; total: number }
 
 type Ref = { kind: 'variable' | 'fixed'; id: string; name?: string };
 const v = (id: string, name?: string): Ref => ({ kind: 'variable', id, name });
-const GROUPS: Record<BucketGroup['key'], { title: string; refs: Ref[] }> = {
-  joe: { title: "Joe's buckets", refs: [v('j-misc'), v('j-eating')] },
-  katie: { title: "Katie's buckets", refs: [v('k-misc'), v('k-selfcare'), v('k-eating'), { kind: 'fixed', id: 'nuuly', name: 'Nuuly' }] },
-  household: { title: 'Household', refs: ['groceries', 'household', 'kids', 'dates', 'dog', 'gifts', 'random'].map(s => v(s)) },
-  giving: { title: 'Misc Giving', refs: [v('tithe-misc---donations', 'Tithe Misc - Donations'), v('hosting-gifts')] },
+const GROUPS: Record<BucketGroup['key'], { title: string; label: string; refs: Ref[] }> = {
+  joe: { title: "Joe's buckets", label: 'Joe', refs: [v('j-misc'), v('j-eating')] },
+  katie: { title: "Katie's buckets", label: 'Katie', refs: [v('k-misc'), v('k-selfcare'), v('k-eating'), { kind: 'fixed', id: 'nuuly', name: 'Nuuly' }] },
+  household: { title: 'Household', label: 'Household', refs: ['groceries', 'household', 'kids', 'dates', 'dog', 'gifts', 'random', 'car-gas'].map(s => v(s)) },
+  giving: { title: 'Misc Giving', label: 'Misc Giving', refs: [v('tithe-misc---donations', 'Tithe Misc - Donations'), v('hosting-gifts')] },
 };
 
 const cents = (n: number) => Math.round(n * 100);
@@ -41,7 +41,7 @@ export function buildBucketGroups(o: {
       const adj = o.adjustments[src.id] || 0, spent = o.spent[src.id] || 0;
       rows.push({ id: src.id, name: src.name, kind: ref.kind, budget: (cents(src.budgeted) + cents(adj)) / 100, spent, remaining: leftFor(src.budgeted, adj, spent) });
     }
-    return { key, title: GROUPS[key].title, rows, total: rows.reduce((t, r) => t + cents(r.remaining), 0) / 100 };
+    return { key, title: GROUPS[key].title, label: GROUPS[key].label, rows, total: rows.reduce((t, r) => t + cents(r.remaining), 0) / 100 };
   }).filter(g => g.rows.length > 0);
 }
 

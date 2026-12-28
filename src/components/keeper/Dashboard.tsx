@@ -442,7 +442,7 @@ export function Dashboard({
     const fixed = fixedExpenses.map(e => ({ id: e.id, name: e.name, budgeted: e.amount }));
     const groups = buildBucketGroups({ person, showOther, categories: cats, fixed, spent, adjustments });
     const shown = shownIds(groups);
-    return { groups, variable: listForHome(cats, 'variable', shown, spent, adjustments), fixed: listForHome(fixed, 'fixed', shown, spent, adjustments) };
+    return { groups, fixed: listForHome(fixed, 'fixed', shown, spent, adjustments) };
   }, [person, showOther, varCategories, fixedExpenses, spentByCategory, transferAdjustments]);
   const [syncing, setSyncing] = useState(false);
   const [lastSyncedLabel, setLastSyncedLabel] = useState<string | null>(null);
@@ -641,18 +641,7 @@ export function Dashboard({
           onSelectCategory={onSelectCategory} onSelectFixedExpense={onSelectFixedExpense} />
       )}
 
-      {/* 2. Variable Categories (Joe only; Katie uses the Categories page) */}
-      {person === 'joe' && varCategories && spentByCategory && transferAdjustments && (
-        <CategoryCarousel
-          title="Variable"
-          items={home.variable}
-          spentByCategory={spentByCategory}
-          transferAdjustments={transferAdjustments}
-          onSelectCategory={onSelectCategory}
-        />
-      )}
-
-      {/* 2b. Fixed Bills */}
+      {/* 2. Fixed Bills (Joe only). Variable categories live on the Categories page. */}
       {person === 'joe' && fixedExpenses.length > 0 && spentByCategory && transferAdjustments && (
         <CategoryCarousel
           title="Fixed"

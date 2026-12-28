@@ -21,7 +21,8 @@ describe('My Buckets', () => {
     expect(g.map(x => x.title)).toEqual(["Joe's buckets", 'Household', 'Misc Giving']);
     expect(g[0].rows.map(r => [r.name, r.remaining])).toEqual([['J-Misc', 229.5], ['J-EO', -25]]);
     expect(g[0].total).toBe(204.5);
-    expect(g[1].rows.map(r => r.name)).toEqual(['Groceries', 'Household', 'Kids', 'Dates', 'Dog', 'Gifts', 'Random']);
+    expect(g[1].rows.map(r => r.name)).toEqual(['Groceries', 'Household', 'Kids', 'Dates', 'Dog', 'Gifts', 'Random', 'Car/Gas']);
+    expect(g.map(x => x.label)).toEqual(['Joe', 'Household', 'Misc Giving']);
     expect(g[1].rows[0].remaining).toBe(-50); // transfer out counts, and $0 rows are never hidden here
     expect(g[2].rows.map(r => r.name)).toEqual(['Tithe Misc - Donations', 'Tithe Misc - Hosting, etc.']);
   });
@@ -37,7 +38,7 @@ describe('My Buckets', () => {
   });
   it("Joe's Variable and Fixed lists skip bucket rows and rows with exactly $0.00 left", () => {
     const shown = shownIds(build('joe'));
-    expect(listForHome(categories, 'variable', shown, spent, adjustments).map(x => x.id)).toEqual(['k-eating', 'k-misc', 'k-selfcare']); // car-gas is at $0.00
+    expect(listForHome(categories, 'variable', shown, spent, adjustments).map(x => x.id)).toEqual(['k-eating', 'k-misc', 'k-selfcare']); // Car/Gas is in Household
     expect(listForHome(fixed, 'fixed', shown, spent, adjustments).map(x => x.id)).toEqual(['nuuly', 'water'].filter(id => id !== 'nuuly')); // mortgage and Nuuly fully paid
     const withKatie = shownIds(build('joe', true));
     expect(listForHome(categories, 'variable', withKatie, spent, adjustments)).toEqual([]);
