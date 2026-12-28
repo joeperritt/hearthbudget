@@ -3,7 +3,7 @@ import { format, parseISO } from 'date-fns';
 import { Plus, Trash2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useTable, db, run } from '@/hooks/useRetreatData';
-import { GIVING_TYPES, GivingEntry, RecurringItem, activeIn, recurringTotal, splitError } from '@/lib/giving';
+import { GIVING_TYPES, GivingEntry, RecurringItem, activeIn, isOwnNameApproval, recurringTotal, splitError } from '@/lib/giving';
 import { fmtCents } from '@/lib/netWorth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -109,18 +109,19 @@ export function RecurringGivingSection({ today, onChanged }: { today: string; on
 
 type Gift = { recipient: string; type: string; amount: string };
 
-export function AssignBucketDialog({ entry, recipients, onClose, onDone }: { entry: GivingEntry | null; recipients: string[]; onClose: () => void; onDone: () => void }) {
+export function AssignBucketDialog({ entry, recipients, prefill = '', onClose, onDone }: { entry: GivingEntry | null; recipients: string[]; prefill?: string; onClose: () => void; onDone: () => void }) {
   const [gifts, setGifts] = useState<Gift[]>([]);
-  useEffect(() => { if (entry) setGifts([{ recipient: '', type: entry.type, amount: String(entry.amount) }]); }, [entry]);
+  useEffect(() => { if (entry) setGifts([{ recipient: prefill, type: entry.type, amount: String(entry.amount) }]); }, [entry]);
   if (!entry) return null;
   const parsed = gifts.map(g => ({ recipient: g.recipient, type: g.type, amount: Math.round(num(g.amount) * 100) / 100 }));
-  const err = splitError(Number(entry.amount), parsed);
+  const err = splitError(Number(entry.amount), parsed, entry.recipient);
+  const approving = isOwnNameApproval(parsed, entry.recipient);
   const left = Number(entry.amount) - parsed.reduce((a, g) => a + (g.amount || 0), 0);
   const set = (i: number, p: Partial<Gift>) => setGifts(gifts.map((g, j) => (j === i ? { ...g, ...p } : g)));
   return (
     <Dialog open onOpenChange={o => !o && onClose()}>
       <DialogContent className="max-w-md">
-        <DialogHeader><DialogTitle className="font-display">Assign {entry.recipient}</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle className="font-display">{prefill ? 'Approve' : 'Assign'} {entry.recipient}</DialogTitle></DialogHeader>
         <p className="text-xs text-muted-foreground">{format(parseISO(entry.gift_date), 'MMMM yyyy')} · {$(Number(entry.amount))} bucket</p>
         <div className="space-y-3">
           {gifts.map((g, i) => (
@@ -135,14 +136,14 @@ export function AssignBucketDialog({ entry, recipients, onClose, onDone }: { ent
           ))}
           <datalist id="giving-recipients">{recipients.map(r => <option key={r} value={r} />)}</datalist>
           <Button size="sm" variant="outline" onClick={() => setGifts([...gifts, { recipient: '', type: entry.type, amount: left > 0 ? left.toFixed(2) : '' }])}><Plus /> Split</Button>
-          <p className="text-[11px] text-muted-foreground">{err ?? (left > 0.004 ? `${$(left)} left over will be dropped.` : 'Adds up to the bucket.')}</p>
+          <p className="text-[11px] text-muted-foreground">{err ?? (approving ? 'Adjust the amount if needed, then approve.' : left > 0.004 ? `${$(left)} left over will be dropped.` : 'Adds up to the bucket.')}</p>
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button disabled={!!err} onClick={async () => {
             const { error } = await (supabase as any).rpc('assign_giving_bucket', { _entry_id: entry.id, _gifts: parsed });
-            if (error) { toast.error(error.message?.includes('no longer') ? 'That bucket was already assigned.' : 'Could not save. Please try again.'); onDone(); } else { toast.success('Assigned'); onDone(); }
-          }}>Save</Button>
+            if (error) { toast.error(error.message?.includes('no longer') ? 'That bucket was already assigned.' : 'Could not save. Please try again.'); onDone(); } else { toast.success(approving ? 'Approved' : 'Assigned'); onDone(); }
+          }}>{approving ? 'Approve' : 'Save'}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

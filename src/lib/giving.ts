@@ -49,10 +49,19 @@ export function generatedMonths(r: Pick<RecurringItem, 'start_month' | 'end_mont
   return out;
 }
 
+/** One gift under the bucket's own name: a monthly approval, where the amount may be adjusted up or down. */
+export const isOwnNameApproval = (gifts: { recipient: string }[], bucketName?: string) =>
+  !!bucketName && gifts.length === 1 && gifts[0].recipient.trim().toLowerCase() === bucketName.trim().toLowerCase();
+
+/** A bucket whose name is already used on approved gifts comes pre-filled with that name each month. */
+export const prefillBucketName = (entries: Pick<GivingEntry, 'recipient' | 'unassigned' | 'skipped'>[], bucketName: string) =>
+  entries.some(e => !e.unassigned && !e.skipped && e.recipient.trim().toLowerCase() === bucketName.trim().toLowerCase()) ? bucketName.trim() : '';
+
 /** A bucket split is valid when every gift has a recipient and positive amount and the total is at most the bucket. */
-export function splitError(bucket: number, gifts: { recipient: string; amount: number }[]) {
+export function splitError(bucket: number, gifts: { recipient: string; amount: number }[], bucketName?: string) {
   if (!gifts.length) return 'Add at least one gift';
   if (gifts.some(g => !g.recipient.trim() || !(g.amount > 0))) return 'Each gift needs a recipient and amount';
+  if (isOwnNameApproval(gifts, bucketName)) return null;
   const t = gifts.reduce((a, g) => a + Math.round(g.amount * 100), 0);
   return t > Math.round(bucket * 100) ? 'Gifts add up to more than the bucket' : null;
 }

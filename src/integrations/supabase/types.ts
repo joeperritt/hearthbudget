@@ -1930,6 +1930,7 @@ export type Database = {
       }
       user_home_layouts: {
         Row: {
+          budget_prefs: NonNullable<Json>
           calendar_visibility: NonNullable<Json>
           cards: NonNullable<Json>
           todo_visibility: NonNullable<Json>
@@ -1938,6 +1939,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          budget_prefs?: NonNullable<Json>
           calendar_visibility?: NonNullable<Json>
           cards: NonNullable<Json>
           todo_visibility?: NonNullable<Json>
@@ -1945,6 +1947,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          budget_prefs?: NonNullable<Json>
           calendar_visibility?: NonNullable<Json>
           cards?: NonNullable<Json>
           todo_visibility?: NonNullable<Json>
@@ -2137,6 +2140,10 @@ export type Database = {
       revoke_all_trusted_devices: {
         Args: { _user_id: string }
         Returns: number
+      }
+      set_budget_pref: {
+        Args: { pref_key: string; pref_value: boolean }
+        Returns: undefined
       }
       set_home_calendar_visibility: {
         Args: { calendar_id: string; visible: boolean }

@@ -141,6 +141,13 @@
       "when": 1796074859720,
       "tag": "0019_bank_income_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798489244313,
+      "tag": "0020_budget_bucket_prefs_and_bucket_approve",
+      "breakpoints": true
     }
   ]
 }

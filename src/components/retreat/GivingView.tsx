@@ -3,7 +3,7 @@ import { format, parseISO } from 'date-fns';
 import { Plus } from 'lucide-react';
 import { SubHeader, YearSelect } from './SubHeader';
 import { useTable, db, run } from '@/hooks/useRetreatData';
-import { GIVING_TYPES, GivingEntry, givingTotals } from '@/lib/giving';
+import { GIVING_TYPES, GivingEntry, givingTotals, prefillBucketName } from '@/lib/giving';
 import { RecurringGivingSection, AssignBucketDialog, generateRecurring } from './RecurringGiving';
 import { fmtCents } from '@/lib/netWorth';
 import { nyToday } from '@/lib/habits';
@@ -75,7 +75,7 @@ export function GivingView({ onBack }: { onBack: () => void }) {
                         <p className="text-sm text-foreground truncate">{e.recipient || '(No recipient)'}</p>
                         <p className="text-[11px] text-muted-foreground truncate">{format(parseISO(e.gift_date), 'MMM d')} · {e.type}{e.notes ? ` · ${e.notes}` : ''}</p>
                       </div>
-                      {e.unassigned && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">Assign</span>}
+                      {e.unassigned && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">{prefillBucketName(data.rows, e.recipient) ? 'Approve' : 'Assign'}</span>}
                       <span className="text-sm tabular-nums text-foreground">{$(Number(e.amount))}</span>
                     </button>
                   </li>
@@ -103,7 +103,7 @@ export function GivingView({ onBack }: { onBack: () => void }) {
         </div>
       )}
       <EntryDialog draft={edit} recipients={recipients} onClose={() => setEdit(null)} onDone={() => { setEdit(null); data.reload(); }} />
-      <AssignBucketDialog entry={assign} recipients={recipients} onClose={() => setAssign(null)} onDone={() => { setAssign(null); data.reload(); }} />
+      <AssignBucketDialog entry={assign} recipients={recipients} prefill={assign ? prefillBucketName(data.rows, assign.recipient) : ''} onClose={() => setAssign(null)} onDone={() => { setAssign(null); data.reload(); }} />
       <RenameDialog name={rename} onClose={() => setRename(null)} onDone={() => { setRename(null); data.reload(); }} />
     </div>
   );

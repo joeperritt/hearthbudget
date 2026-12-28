@@ -9,6 +9,10 @@ import { getTransactionAmountPresentation } from '@/lib/transactionAmountDisplay
 import { AppAccount } from '@/hooks/useAccounts';
 import { usePlaidLink } from 'react-plaid-link';
 import { toast } from 'sonner';
+import { MyBuckets } from './MyBuckets';
+import { useAuth } from '@/hooks/useAuth';
+import { useBudgetPrefs } from '@/hooks/useBudgetPrefs';
+import { bucketPerson, buildBucketGroups, listForHome, shownIds } from '@/lib/myBuckets';
 
 type ReconnectItem = { id: string; institution_name: string };
 
@@ -429,6 +433,17 @@ export function Dashboard({
   onViewAllActivity,
 }: DashboardProps) {
   const [summaryOpen, setSummaryOpen] = useState(false);
+  const { profile } = useAuth();
+  const { showOther, setShowOther } = useBudgetPrefs();
+  const person = bucketPerson(profile?.display_name);
+  const home = useMemo(() => {
+    const spent = spentByCategory ?? {}, adjustments = transferAdjustments ?? {};
+    const cats = (varCategories ?? []).map(c => ({ id: c.id, name: c.name, budgeted: c.budgeted }));
+    const fixed = fixedExpenses.map(e => ({ id: e.id, name: e.name, budgeted: e.amount }));
+    const groups = buildBucketGroups({ person, showOther, categories: cats, fixed, spent, adjustments });
+    const shown = shownIds(groups);
+    return { groups, variable: listForHome(cats, 'variable', shown, spent, adjustments), fixed: listForHome(fixed, 'fixed', shown, spent, adjustments) };
+  }, [person, showOther, varCategories, fixedExpenses, spentByCategory, transferAdjustments]);
   const [syncing, setSyncing] = useState(false);
   const [lastSyncedLabel, setLastSyncedLabel] = useState<string | null>(null);
   const [flashLabel, setFlashLabel] = useState<string | null>(null);
@@ -620,11 +635,17 @@ export function Dashboard({
       {/* 1. Unassigned */}
       <UnassignedSection unassignedTransactions={unassignedTransactions} onEditTransaction={onEditTransaction} accounts={accounts} onViewAll={onViewAllUnassigned} onViewAllActivity={onViewAllActivity} />
 
-      {/* 2. Variable Categories */}
-      {varCategories && spentByCategory && transferAdjustments && (
+      {/* 1b. My Buckets (per person) */}
+      {spentByCategory && transferAdjustments && (
+        <MyBuckets groups={home.groups} person={person} showOther={showOther} onShowOther={setShowOther}
+          onSelectCategory={onSelectCategory} onSelectFixedExpense={onSelectFixedExpense} />
+      )}
+
+      {/* 2. Variable Categories (Joe only; Katie uses the Categories page) */}
+      {person === 'joe' && varCategories && spentByCategory && transferAdjustments && (
         <CategoryCarousel
           title="Variable"
-          items={varCategories.map(c => ({ id: c.id, name: c.name, budgeted: c.budgeted }))}
+          items={home.variable}
           spentByCategory={spentByCategory}
           transferAdjustments={transferAdjustments}
           onSelectCategory={onSelectCategory}
@@ -632,10 +653,10 @@ export function Dashboard({
       )}
 
       {/* 2b. Fixed Bills */}
-      {fixedExpenses.length > 0 && spentByCategory && transferAdjustments && (
+      {person === 'joe' && fixedExpenses.length > 0 && spentByCategory && transferAdjustments && (
         <CategoryCarousel
           title="Fixed"
-          items={fixedExpenses.map(e => ({ id: e.id, name: e.name, budgeted: e.amount }))}
+          items={home.fixed}
           spentByCategory={spentByCategory}
           transferAdjustments={transferAdjustments}
           onSelectCategory={onSelectFixedExpense}
