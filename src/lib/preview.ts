@@ -13,6 +13,9 @@ export const isPreviewing = () => active !== null;
 /** True for a user id that is, or was, previewed in this session: its snapshots are never read or written. */
 export const isPreviewId = (id: string | null | undefined) => Boolean(id && previewedIds.has(id));
 
+/** True only while this person is the one being previewed right now. */
+export const isActivePreviewId = (id: string | null | undefined) => Boolean(id && active === id);
+
 export function setPreviewUser(id: string | null) {
   active = id;
   lastGesture = 0; // loads started by entering or leaving the preview are not "taps"

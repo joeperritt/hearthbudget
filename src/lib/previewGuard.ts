@@ -81,6 +81,16 @@ export function installPreviewGuard(client: any) {
     const updateUser = client.auth.updateUser.bind(client.auth);
     client.auth.updateUser = (...args: unknown[]) => (isPreviewing() ? blocked() : updateUser(...args));
   }
+  if (client.auth?.signInWithPassword) {
+    const signIn = client.auth.signInWithPassword.bind(client.auth);
+    client.auth.signInWithPassword = (...args: unknown[]) => (isPreviewing() ? blocked() : signIn(...args));
+  }
+  if (client.auth?.signOut) {
+    // Log Out on this device still works in a preview; signing out other devices does not.
+    const signOut = client.auth.signOut.bind(client.auth);
+    client.auth.signOut = (options?: { scope?: string }) =>
+      (isPreviewing() && options?.scope && options.scope !== 'local' ? blocked() : signOut(options));
+  }
 
   // Right after a blocked save, a screen's own "saved" or "couldn't save" message would be wrong: "Preview only" already says it.
   for (const kind of ['error', 'success'] as const) {

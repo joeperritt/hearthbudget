@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { blockIfPreview } from "@/lib/preview";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
@@ -27,6 +28,7 @@ export function ChangePasswordDialog({ open, onOpenChange }: Props) {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (blockIfPreview()) return;
     setError(null);
     if (next.length < 8) return setError("New password must be at least 8 characters.");
     if (next !== confirm) return setError("Passwords do not match.");

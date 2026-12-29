@@ -41,7 +41,8 @@ const h = vi.hoisted(() => {
     auth: {
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
       getSession: () => Promise.resolve({ data: { session: state.signedIn ? { user: { id: state.signedIn, email: 'x@example.com' } } : null } }),
-      signOut: () => Promise.resolve({ error: null }),
+      signOut: (o?: { scope?: string }) => { state.writes.push(`auth.signOut:${o?.scope ?? 'local'}`); return Promise.resolve({ error: null }); },
+      signInWithPassword: () => { state.writes.push('auth.signIn'); return Promise.resolve({ data: {}, error: null }); },
       updateUser: () => { state.writes.push('auth.updateUser'); return Promise.resolve({ data: {}, error: null }); },
     },
   };
@@ -127,6 +128,8 @@ describe('View as Katie (Joe only)', () => {
       supabase.functions.invoke('create-calendar-event', { body: {} }),
       supabase.functions.invoke('morning-summary', { body: { mode: 'test' } }),
       supabase.auth.updateUser({ password: 'x' }),
+      supabase.auth.signInWithPassword({ email: 'x@example.com', password: 'x' }),
+      supabase.auth.signOut({ scope: 'others' }),
     ]) {
       const { error } = await attempt;
       expect(error?.message).toBe('Preview only');
@@ -158,6 +161,10 @@ describe('View as Katie (Joe only)', () => {
     expect(await screen.findByRole('button', { name: /View as Katie/ })).toBeInTheDocument();
     expect(readSnapshot(JOE, 'budget')).toEqual({ mine: true });
     writeSnapshot(KATIE, 'budget', { hers: true }); // a late answer from the preview
+    // Katie's own row is read directly again once the preview is over (the admin-only function is not used).
+    h.state.rpcs = [];
+    await loadLayoutPref(KATIE, 'cards');
+    expect(h.state.rpcs).toEqual([]);
     expect(snapKeys().some(k => k.includes(KATIE))).toBe(false);
 
     // Back to normal: Joe's own saves go through again.

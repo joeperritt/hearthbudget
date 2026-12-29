@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowLeft, LogOut, Loader2, Lock } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
+import { blockIfPreview } from '@/lib/preview';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -19,6 +20,7 @@ export function SecurityView({ onBack }: SecurityViewProps) {
   const [signingOut, setSigningOut] = useState(false);
 
   const signOutOthers = async () => {
+    if (blockIfPreview()) { setConfirmOpen(false); return; }
     setSigningOut(true);
     const { error } = await supabase.auth.signOut({ scope: 'others' });
     setSigningOut(false);
