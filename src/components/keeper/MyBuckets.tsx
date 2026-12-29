@@ -1,50 +1,23 @@
-import { Check } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
-import { BucketGroup, BucketPerson, BucketRow } from '@/lib/myBuckets';
+import { BucketGroup, BucketPerson, BucketRow, fillPct } from '@/lib/myBuckets';
 
-// Same whole-dollar amounts, sizes and colors as the Variable/Fixed category boxes (CategoryCarousel).
 const money = (n: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(Math.abs(n));
-const nameSize = (name: string) => (name.length <= 6 ? 'text-[11px]' : name.length <= 10 ? 'text-[10px]' : name.length <= 14 ? 'text-[9px]' : 'text-[8px]');
-const CARD = 'w-[100px] h-[110px] shrink-0 lg:w-auto lg:flex-1 lg:min-w-0 lg:max-w-[130px] rounded-xl shadow-sm p-3 flex flex-col justify-between text-left';
-const Sign = ({ children }: { children: string }) => (
-  <span aria-hidden className="w-3 shrink-0 text-center text-sm text-muted-foreground/70 select-none">{children}</span>
-);
 
-function BucketCard({ row, onClick }: { row: BucketRow; onClick: () => void }) {
+/** A small tile that works like a bar: its background fills from the bottom with what's left; solid red when over. */
+function BucketTile({ row, index, onClick }: { row: BucketRow; index: number; onClick: () => void }) {
   const over = row.remaining < 0;
-  const done = row.budget > 0 && row.remaining === 0;
-  const pct = row.budget > 0 ? Math.min(Math.max(row.spent / row.budget, 0), 1) : 0;
-  const tone = over
-    ? { bg: 'bg-destructive', label: 'text-destructive-foreground', amount: 'text-destructive-foreground', sub: 'text-destructive-foreground/80' }
-    : done
-      ? { bg: 'bg-accent/20', label: 'text-accent-foreground', amount: 'text-accent', sub: 'text-accent' }
-      : { bg: 'bg-card', label: 'text-muted-foreground', amount: 'text-foreground', sub: 'text-muted-foreground' };
+  const amount = money(row.remaining);
+  const paid = row.kind === 'fixed' && row.budget > 0 && row.remaining === 0;
   return (
-    <button type="button" onClick={onClick} className={`${CARD} ${tone.bg} cursor-pointer active:scale-95 transition-transform`}>
-      <p className={`${nameSize(row.name)} font-semibold uppercase tracking-wide leading-tight ${tone.label}`} style={{ wordBreak: 'break-word' }}>{row.name}</p>
-      <div>
-        {done ? (
-          <>
-            <div className="flex items-center gap-1">
-              <Check size={14} className="text-accent" strokeWidth={3} />
-              <p className={`text-xs font-display font-bold ${tone.amount}`}>{row.kind === 'fixed' ? 'Paid' : 'Done'}</p>
-            </div>
-            <p className={`text-[10px] mt-0.5 ${tone.sub}`}>$0 left</p>
-          </>
-        ) : (
-          <>
-            <p className={`text-lg font-display font-bold tabular-nums leading-none ${tone.amount}`}>{over ? '-' : ''}{money(row.remaining)}</p>
-            <p className={`text-[10px] mt-0.5 ${tone.sub}`}>{over ? 'over' : 'left'}</p>
-          </>
-        )}
-      </div>
-      {over ? (
-        <div className="h-1 rounded-full bg-destructive-foreground/20 overflow-hidden"><div className="h-full rounded-full bg-destructive-foreground/40 w-full" /></div>
-      ) : done ? (
-        <div className="h-1 rounded-full bg-accent/30 overflow-hidden"><div className="h-full rounded-full bg-accent w-full" /></div>
-      ) : (
-        <div className="h-1 rounded-full bg-secondary overflow-hidden"><div className="h-full rounded-full transition-all bg-accent" style={{ width: `${pct * 100}%` }} /></div>
+    <button type="button" onClick={onClick} data-testid="bucket-tile"
+      className={`relative overflow-hidden h-[53px] rounded-lg shadow-sm px-1 py-1 lg:px-1.5 flex flex-col justify-between text-left cursor-pointer active:scale-95 transition-transform ${over ? 'bg-destructive text-destructive-foreground' : 'bg-card text-foreground'}`}>
+      {!over && (
+        <span aria-hidden className="absolute inset-x-0 bottom-0 transition-all" style={{ height: `${fillPct(row) * 100}%`, backgroundColor: `hsl(var(--fill-${(index % 4) + 1}))` }} />
       )}
+      <span className={`relative ${row.name.length <= 7 ? 'text-[9px]' : 'text-[8px]'} lg:text-[10px] font-semibold leading-[1.1] line-clamp-2`}>{row.name}</span>
+      <span className="relative text-[12px] font-display font-bold tabular-nums leading-none whitespace-nowrap">
+        {paid ? 'Paid' : <>{over ? '-' : ''}{amount}{over && <span className={`ml-0.5 text-[8px] font-body font-medium ${amount.length > 4 ? 'hidden lg:inline' : ''}`}>over</span>}</>}
+      </span>
     </button>
   );
 }
@@ -52,14 +25,34 @@ function BucketCard({ row, onClick }: { row: BucketRow; onClick: () => void }) {
 function TotalCard({ group }: { group: BucketGroup }) {
   const over = group.total < 0;
   return (
-    <div data-testid={`bucket-total-${group.key}`} className={`${CARD} lg:!flex-none lg:!w-[120px] ${over ? 'bg-destructive text-destructive-foreground' : 'bg-primary text-primary-foreground'}`}>
+    <div data-testid={`bucket-total-${group.key}`} className={`w-[100px] h-[110px] shrink-0 rounded-xl shadow-sm p-3 flex flex-col justify-between text-left ${over ? 'bg-destructive text-destructive-foreground' : 'bg-primary text-primary-foreground'}`}>
       <p className="text-[11px] font-bold uppercase tracking-wide leading-tight">{group.label}</p>
       <div>
         <p className="text-lg font-display font-bold tabular-nums leading-none">{over ? '-' : ''}{money(group.total)}</p>
-        <p className="text-[10px] mt-0.5 opacity-80">{over ? 'over' : 'left this month'}</p>
+        <p className="text-[10px] mt-0.5 opacity-80">{over ? 'over' : group.totalNote ?? 'left'}</p>
       </div>
-      <div className={`h-1 rounded-full ${over ? 'bg-destructive-foreground/40' : 'bg-accent'}`} />
     </div>
+  );
+}
+
+/** One line: [TOTAL] = two rows of small tiles. The total stays pinned on the left if the tiles scroll. */
+export function BucketLine({ group, onSelect, hideTitle = false }: { group: BucketGroup; onSelect: (row: BucketRow) => void; hideTitle?: boolean }) {
+  const cols = Math.max(1, Math.ceil(group.rows.length / 2));
+  return (
+    <section aria-label={group.title} className="mt-3">
+      {!hideTitle && <h4 className="px-6 text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">{group.title}</h4>}
+      <div className={`overflow-x-auto [&::-webkit-scrollbar]:hidden ${hideTitle ? 'mt-2' : ''}`} style={{ scrollbarWidth: 'none' }}>
+        <div className="flex items-center w-max min-w-full pr-6">
+          <div className="sticky left-0 z-10 flex items-center gap-1 pl-6 pr-1 py-1 bg-background">
+            <TotalCard group={group} />
+            <span aria-hidden className="w-3 shrink-0 text-center text-sm text-muted-foreground/70 select-none">=</span>
+          </div>
+          <div className="grid gap-1 [--tile-w:54px] lg:[--tile-w:92px]" style={{ gridTemplateColumns: `repeat(${cols}, var(--tile-w))` }}>
+            {group.rows.map((r, i) => <BucketTile key={`${r.kind}:${r.id}`} row={r} index={i} onClick={() => onSelect(r)} />)}
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -79,24 +72,7 @@ export function MyBuckets({ groups, person, showOther, onShowOther, onSelectCate
         </label>
       </div>
       {groups.map(g => (
-        <section key={g.key} aria-label={g.title} className="mt-3">
-          <h4 className="px-6 text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">{g.title}</h4>
-          <div className="overflow-x-auto pl-6 [&::-webkit-scrollbar]:hidden" style={{ scrollbarWidth: 'none' }}>
-            <div className="flex items-center gap-1 w-max lg:w-auto min-w-full">
-              {g.rows.map((r, i) => (
-                <div key={`${r.kind}:${r.id}`} className="contents">
-                  {i > 0 && <Sign>+</Sign>}
-                  <BucketCard row={r} onClick={() => (r.kind === 'fixed' ? onSelectFixedExpense : onSelectCategory)?.(r.id)} />
-                </div>
-              ))}
-              {/* Total stays in view at the end of the line while the cards scroll under it */}
-              <div className="sticky right-0 flex items-center gap-1 pl-1 pr-6 py-1 bg-background lg:flex-none">
-                <Sign>=</Sign>
-                <TotalCard group={g} />
-              </div>
-            </div>
-          </div>
-        </section>
+        <BucketLine key={g.key} group={g} onSelect={r => (r.kind === 'fixed' ? onSelectFixedExpense : onSelectCategory)?.(r.id)} />
       ))}
     </div>
   );

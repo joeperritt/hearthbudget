@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, ReactNode } from 'react
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { clearSnapshots, readSnapshot, writeSnapshot } from '@/lib/snapshot';
+import { applyTheme, themeFor } from '@/lib/theme';
 
 interface Profile {
   id: string;
@@ -9,6 +10,7 @@ interface Profile {
   household_id: string;
   display_name: string;
   avatar_initial: string;
+  theme?: string | null;
 }
 
 interface AuthContextType {
@@ -54,6 +56,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     return false;
   };
+
+  // Colors follow the signed-in person; the sign-in screen keeps the original look.
+  useEffect(() => { applyTheme(user && profile && profile.user_id === user.id ? themeFor(profile) : 'classic'); }, [user?.id, profile]);
 
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {

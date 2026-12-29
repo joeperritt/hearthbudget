@@ -3,16 +3,15 @@ import { format, differenceInDays, startOfMonth, addMonths, formatDistanceToNow 
 import { ProgressBar } from './ProgressBar';
 import { Plus, Inbox, RefreshCw, CreditCard, Building2, BarChart3, ChevronDown, ChevronUp, AlertTriangle, X, CheckCircle2 } from 'lucide-react';
 import { Transaction, AccountSource, BudgetCategory, FixedExpense, CC_PAYMENT_CATEGORY, IGNORE_CATEGORY_SLUGS } from '@/types/budget';
-import { CategoryCarousel } from './CategoryCarousel';
 import { supabase } from '@/integrations/supabase/client';
 import { getTransactionAmountPresentation } from '@/lib/transactionAmountDisplay';
 import { AppAccount } from '@/hooks/useAccounts';
 import { usePlaidLink } from 'react-plaid-link';
 import { toast } from 'sonner';
-import { MyBuckets } from './MyBuckets';
+import { BucketLine, MyBuckets } from './MyBuckets';
 import { useAuth } from '@/hooks/useAuth';
 import { useBudgetPrefs } from '@/hooks/useBudgetPrefs';
-import { bucketPerson, buildBucketGroups, listForHome, shownIds } from '@/lib/myBuckets';
+import { bucketPerson, buildBucketGroups, buildFixedGroup } from '@/lib/myBuckets';
 
 type ReconnectItem = { id: string; institution_name: string };
 
@@ -432,7 +431,6 @@ export function Dashboard({
   onViewAllUnassigned,
   onViewAllActivity,
 }: DashboardProps) {
-  const [summaryOpen, setSummaryOpen] = useState(false);
   const { profile } = useAuth();
   const { showOther, setShowOther } = useBudgetPrefs();
   const person = bucketPerson(profile?.display_name);
@@ -441,8 +439,7 @@ export function Dashboard({
     const cats = (varCategories ?? []).map(c => ({ id: c.id, name: c.name, budgeted: c.budgeted }));
     const fixed = fixedExpenses.map(e => ({ id: e.id, name: e.name, budgeted: e.amount }));
     const groups = buildBucketGroups({ person, showOther, categories: cats, fixed, spent, adjustments });
-    const shown = shownIds(groups);
-    return { groups, fixed: listForHome(fixed, 'fixed', shown, spent, adjustments) };
+    return { groups, fixedGroup: buildFixedGroup(fixed, spent, adjustments) };
   }, [person, showOther, varCategories, fixedExpenses, spentByCategory, transferAdjustments]);
   const [syncing, setSyncing] = useState(false);
   const [lastSyncedLabel, setLastSyncedLabel] = useState<string | null>(null);
@@ -560,11 +557,6 @@ export function Dashboard({
   const totalSpentForBudget = totalVariableSpent + totalFixedSpent;
   const budgetDifference = totalBudget - totalSpentForBudget;
 
-  // Colors — lighter blue & gold theme
-  const spentColor = 'hsl(220 42% 38%)';
-  const spentColorAlt = 'hsl(220 42% 52%)';
-  const payoffColor = 'hsl(var(--accent))';
-  const depositColor = 'hsl(142 71% 45%)'; // green
 
   // Build a lookup from account slug → display label
   const accountLabelMap = useMemo(() => {
@@ -641,149 +633,13 @@ export function Dashboard({
           onSelectCategory={onSelectCategory} onSelectFixedExpense={onSelectFixedExpense} />
       )}
 
-      {/* 2. Fixed Bills (Joe only). Variable categories live on the Categories page. */}
-      {person === 'joe' && fixedExpenses.length > 0 && spentByCategory && transferAdjustments && (
-        <CategoryCarousel
-          title="Fixed"
-          items={home.fixed}
-          spentByCategory={spentByCategory}
-          transferAdjustments={transferAdjustments}
-          onSelectCategory={onSelectFixedExpense}
-          compact
-        />
+      {/* 2. Fixed Bills (Joe only), same line of small tiles. Variable categories live on the Categories page. */}
+      {person === 'joe' && spentByCategory && transferAdjustments && home.fixedGroup.rows.length > 0 && (
+        <div className="mt-4">
+          <h3 className="px-6 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Fixed</h3>
+          <BucketLine group={home.fixedGroup} hideTitle onSelect={r => onSelectFixedExpense?.(r.id)} />
+        </div>
       )}
-
-      {/* Bottom section: two-column layout on desktop */}
-      <div className="lg:grid lg:grid-cols-5 lg:gap-6 lg:px-6 lg:mt-6">
-        {/* Left column: Account Snapshot + Monthly Summary */}
-        <div className="lg:col-span-3">
-          <div className="px-6 mt-6 lg:px-0 lg:mt-0 animate-fade-up" style={{ animationDelay: '300ms', animationFillMode: 'both' }}>
-            <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-4">Account Snapshot</h3>
-            <div className="space-y-4">
-
-            {/* AMEX Section */}
-            {creditAccounts.length > 0 && (
-              <BankSection
-                icon={<CreditCard size={16} className="text-accent" />}
-                title="American Express"
-                rows={[
-                  ...creditRows.map(r => ({ label: r.label, value: r.value })),
-                  { label: 'Payoffs toward budget', value: -creditPayoffs, color: 'text-accent' },
-                ]}
-                netLabel="Net Credit This Month"
-                netValue={creditNet}
-                barSegments={[
-                  ...creditRows.map((r, i) => ({
-                    value: r.value,
-                    color: i === 0 ? spentColor : spentColorAlt,
-                    label: r.label,
-                  })),
-                  { value: creditPayoffs, color: payoffColor, label: 'Payoffs' },
-                ]}
-              />
-            )}
-
-            {/* Checking Section */}
-            {checkingAccounts.length > 0 && (
-              <BankSection
-                icon={<Building2 size={16} className="text-accent" />}
-                title={checkingAccounts.length === 1 ? checkingAccounts[0].label : 'Checking'}
-                rows={[
-                  { label: 'Total Spent', value: checkingSpent },
-                  { label: 'Deposits toward budget', value: -checkingDeposits, color: 'text-accent' },
-                ]}
-                netLabel="Net Checking This Month"
-                netValue={checkingNet}
-                barSegments={[
-                  { value: checkingSpent, color: spentColor, label: 'Spent' },
-                  { value: checkingDeposits, color: depositColor, label: 'Deposits' },
-                ]}
-              />
-            )}
-
-            {/* Overall Summary */}
-            <div className="bg-card rounded-lg shadow-sm overflow-hidden">
-              <button
-                onClick={() => setSummaryOpen(!summaryOpen)}
-                className="w-full flex items-center justify-between px-4 py-3 active:bg-muted/30 transition-colors"
-              >
-                <div className="flex items-center gap-2">
-                  <BarChart3 size={16} className="text-accent" />
-                  <span className="text-sm font-semibold text-foreground">Monthly Summary</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  {totalSpentForBudget === 0 && totalBudget === 0 ? (
-                    <span className="text-sm font-medium tabular-nums text-muted-foreground">
-                      No activity yet
-                    </span>
-                  ) : totalSpentForBudget === 0 ? (
-                    <span className="text-sm font-bold tabular-nums text-accent">
-                      {formatCurrency(totalBudget)} left
-                    </span>
-                  ) : budgetDifference >= 0 ? (
-                    <span className="text-sm font-bold tabular-nums text-accent">
-                      {formatCurrency(budgetDifference)} left
-                    </span>
-                  ) : (
-                    <span className="text-sm font-bold tabular-nums text-destructive">
-                      Over budget by {formatCurrency(Math.abs(budgetDifference))}
-                    </span>
-                  )}
-                  {summaryOpen ? <ChevronUp size={14} className="text-muted-foreground" /> : <ChevronDown size={14} className="text-muted-foreground" />}
-                </div>
-              </button>
-
-              {summaryOpen && (
-                <div className="divide-y divide-border border-t border-border">
-                  <div className="flex justify-between items-center px-4 py-2.5">
-                    <span className="text-sm text-muted-foreground">Total Spent</span>
-                    <span className="text-sm font-medium tabular-nums text-foreground">{formatCurrency(overallSpent)}</span>
-                  </div>
-                  <div className="flex justify-between items-center px-4 py-2.5">
-                    <span className="text-sm text-muted-foreground">Deposits & Credits</span>
-                    <span className="text-sm font-medium tabular-nums text-muted-foreground">−{formatCurrency(overallDeposits)}</span>
-                  </div>
-                  <div className="flex justify-between items-center px-4 py-2.5">
-                    <span className="text-sm text-muted-foreground">Net Total</span>
-                    <span className="text-sm font-medium tabular-nums text-foreground">{formatCurrency(overallNet)}</span>
-                  </div>
-                  <div className="flex justify-between items-center px-4 py-2.5">
-                    <span className="text-sm text-muted-foreground">Total Budgeted</span>
-                    <span className="text-sm font-medium tabular-nums text-foreground">{formatCurrency(totalBudget)}</span>
-                  </div>
-                  <div className="flex justify-between items-center px-4 py-3 bg-primary/5">
-                    <span className="text-sm font-semibold text-foreground">
-                      {totalSpentForBudget === 0 && totalBudget === 0
-                        ? 'No activity yet'
-                        : totalSpentForBudget === 0
-                          ? 'Left for the month'
-                          : budgetDifference >= 0 ? 'Left for the month' : 'Over budget'}
-                    </span>
-                    {totalSpentForBudget === 0 && totalBudget === 0 ? (
-                      <span className="text-sm font-medium tabular-nums text-muted-foreground">—</span>
-                    ) : totalSpentForBudget === 0 ? (
-                      <span className="text-sm font-bold tabular-nums text-accent">
-                        {formatCurrency(totalBudget)}
-                      </span>
-                    ) : (
-                      <span className={`text-sm font-bold tabular-nums ${budgetDifference >= 0 ? 'text-accent' : 'text-destructive'}`}>
-                        {budgetDifference >= 0 ? '' : '−'}{formatCurrency(Math.abs(budgetDifference))}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            </div>
-          </div>
-        </div>
-
-        {/* Right column: AI Insights */}
-        <div className="lg:col-span-2 lg:[&>*]:px-0 lg:[&>*]:mt-0">
-          {insightsSection}
-        </div>
-      </div>
 
       <div className="mb-6" />
 

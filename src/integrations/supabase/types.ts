@@ -1573,6 +1573,7 @@ export type Database = {
           household_id: string
           id: string
           last_seen_at: string | null
+          theme: string | null
           updated_at: string
           user_id: string
         }
@@ -1584,6 +1585,7 @@ export type Database = {
           household_id: string
           id?: string
           last_seen_at?: string | null
+          theme?: string | null
           updated_at?: string
           user_id: string
         }
@@ -1594,6 +1596,7 @@ export type Database = {
           household_id?: string
           id?: string
           last_seen_at?: string | null
+          theme?: string | null
           updated_at?: string
           user_id?: string
         }

@@ -53,6 +53,72 @@
     --cream: 40 30% 97%;
     --success: 152 55% 42%;
     --warning: 36 90% 56%;
+    /* Bucket tile fills (drain as money is spent) */
+    --fill-1: 40 60% 80%;
+    --fill-2: 40 60% 80%;
+    --fill-3: 40 60% 80%;
+    --fill-4: 40 60% 80%;
+  }
+
+  /* Joe: black, white, grey and a single muted gold */
+  [data-theme="joe"] {
+    --background: 60 9% 96%;
+    --foreground: 0 0% 7%;
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 7%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 7%;
+    --primary: 0 0% 7%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 60 5% 92%;
+    --secondary-foreground: 0 0% 7%;
+    --muted: 60 4% 90%;
+    --muted-foreground: 0 0% 42%;
+    --accent: 42 43% 51%;
+    --accent-foreground: 0 0% 7%;
+    --border: 0 0% 85%;
+    --input: 0 0% 85%;
+    --ring: 0 0% 7%;
+    --gold: 42 43% 51%;
+    --gold-soft: 42 40% 86%;
+    --navy: 0 0% 7%;
+    --navy-light: 0 0% 30%;
+    --cream: 60 9% 96%;
+    --fill-1: 42 48% 76%;
+    --fill-2: 42 48% 76%;
+    --fill-3: 42 48% 76%;
+    --fill-4: 42 48% 76%;
+  }
+
+  /* Katie: peony pink, cornflower blue, leafy green and lemon on cream (after Kelly Pelfrey's florals) */
+  [data-theme="katie"] {
+    --background: 42 55% 97%;
+    --foreground: 338 32% 15%;
+    --card: 350 80% 98%;
+    --card-foreground: 338 32% 15%;
+    --popover: 42 55% 98%;
+    --popover-foreground: 338 32% 15%;
+    --primary: 338 68% 47%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 42 50% 92%;
+    --secondary-foreground: 338 32% 15%;
+    --muted: 346 40% 93%;
+    --muted-foreground: 338 12% 38%;
+    --accent: 217 65% 54%;
+    --accent-foreground: 338 32% 12%;
+    --border: 346 35% 88%;
+    --input: 346 35% 88%;
+    --ring: 338 68% 47%;
+    --gold: 46 88% 58%;
+    --gold-soft: 48 90% 88%;
+    --navy: 338 35% 22%;
+    --navy-light: 338 25% 38%;
+    --cream: 42 55% 97%;
+    --success: 135 45% 34%;
+    --fill-1: 345 85% 86%;
+    --fill-2: 22 95% 84%;
+    --fill-3: 214 85% 86%;
+    --fill-4: 50 90% 80%;
   }
 }
 

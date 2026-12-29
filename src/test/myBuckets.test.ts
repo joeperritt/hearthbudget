@@ -65,3 +65,19 @@ describe('Misc. Hosting bucket', () => {
     expect(splitError(500, [{ recipient: name, amount: 400 }, { recipient: 'B', amount: 200 }], name)).not.toBeNull();
   });
 });
+
+describe('tile fill and fixed line', () => {
+  it('a tile is full at the start of the month, drains as money is spent, and is empty at $0 or over', async () => {
+    const { fillPct } = await import('@/lib/myBuckets');
+    expect(fillPct({ budget: 200, remaining: 200 })).toBe(1);
+    expect(fillPct({ budget: 200, remaining: 50 })).toBe(0.25);
+    expect(fillPct({ budget: 200, remaining: 0 })).toBe(0);
+    expect(fillPct({ budget: 200, remaining: -10 })).toBe(0);
+  });
+  it('fixed line totals what is left to pay and leaves out bills at $0.00', async () => {
+    const { buildFixedGroup } = await import('@/lib/myBuckets');
+    const g = buildFixedGroup([{ id: 'a', name: 'Mortgage', budgeted: 2000 }, { id: 'b', name: 'Power', budgeted: 150 }, { id: 'c', name: 'Water', budgeted: 60 }], { a: 2000, c: 20 }, {});
+    expect(g.rows.map(r => r.name)).toEqual(['Power', 'Water']);
+    expect(g.total).toBe(190);
+  });
+});

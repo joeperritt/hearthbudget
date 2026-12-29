@@ -2,11 +2,11 @@
 export type BucketPerson = 'joe' | 'katie';
 export interface BucketSource { id: string; name: string; budgeted: number }
 export interface BucketRow { id: string; name: string; kind: 'variable' | 'fixed'; budget: number; spent: number; remaining: number }
-export interface BucketGroup { key: 'joe' | 'katie' | 'household' | 'giving'; title: string; label: string; rows: BucketRow[]; total: number }
+export interface BucketGroup { key: 'joe' | 'katie' | 'household' | 'giving' | 'fixed'; title: string; label: string; rows: BucketRow[]; total: number; totalNote?: string }
 
 type Ref = { kind: 'variable' | 'fixed'; id: string; name?: string };
 const v = (id: string, name?: string): Ref => ({ kind: 'variable', id, name });
-const GROUPS: Record<BucketGroup['key'], { title: string; label: string; refs: Ref[] }> = {
+const GROUPS: Record<Exclude<BucketGroup['key'], 'fixed'>, { title: string; label: string; refs: Ref[] }> = {
   joe: { title: "Joe's buckets", label: 'Joe', refs: [v('j-misc'), v('j-eating')] },
   katie: { title: "Katie's buckets", label: 'Katie', refs: [v('k-misc'), v('k-selfcare'), v('k-eating'), { kind: 'fixed', id: 'nuuly', name: 'Nuuly' }] },
   household: { title: 'Household', label: 'Household', refs: ['groceries', 'household', 'kids', 'dates', 'dog', 'gifts', 'random', 'car-gas'].map(s => v(s)) },
@@ -32,7 +32,7 @@ export function buildBucketGroups(o: {
   spent: Record<string, number>; adjustments: Record<string, number>;
 }): BucketGroup[] {
   const other: BucketPerson = o.person === 'joe' ? 'katie' : 'joe';
-  const keys: BucketGroup['key'][] = [o.person, ...(o.showOther ? [other] : []), 'household', 'giving'];
+  const keys: Exclude<BucketGroup['key'], 'fixed'>[] = [o.person, ...(o.showOther ? [other] : []), 'household', 'giving'];
   return keys.map(key => {
     const rows: BucketRow[] = [];
     for (const ref of GROUPS[key].refs) {
@@ -53,4 +53,19 @@ export function shownIds(groups: BucketGroup[]) {
 /** Variable/Fixed lists on the Budget home page: drop rows shown in My Buckets and rows with exactly $0.00 left. */
 export function listForHome<T extends BucketSource>(items: T[], kind: 'variable' | 'fixed', shown: Set<string>, spent: Record<string, number>, adjustments: Record<string, number>): T[] {
   return items.filter(i => !shown.has(`${kind}:${i.id}`) && leftFor(i.budgeted, adjustments[i.id] || 0, spent[i.id] || 0) !== 0);
+}
+
+/** How full a tile is: 1 at the start of the month, draining to 0 as the money is spent (0 when over). */
+export function fillPct(row: Pick<BucketRow, 'budget' | 'remaining'>): number {
+  if (!(row.budget > 0) || row.remaining <= 0) return 0;
+  return Math.min(row.remaining / row.budget, 1);
+}
+
+/** Fixed bills as one line: total left to pay = the bills not yet at $0.00 left. */
+export function buildFixedGroup(fixed: BucketSource[], spent: Record<string, number>, adjustments: Record<string, number>): BucketGroup {
+  const rows: BucketRow[] = listForHome(fixed, 'fixed', new Set(), spent, adjustments).map(f => {
+    const adj = adjustments[f.id] || 0, s = spent[f.id] || 0;
+    return { id: f.id, name: f.name, kind: 'fixed', budget: (cents(f.budgeted) + cents(adj)) / 100, spent: s, remaining: leftFor(f.budgeted, adj, s) };
+  });
+  return { key: 'fixed', title: 'Fixed', label: 'Fixed', totalNote: 'left to pay', rows, total: rows.reduce((t, r) => t + cents(r.remaining), 0) / 100 };
 }
