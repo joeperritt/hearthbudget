@@ -1,0 +1,2 @@
+DROP POLICY IF EXISTS "Authenticated can read app_config" ON public.app_config;
+CREATE POLICY "System admins read app_config" ON public.app_config FOR SELECT TO authenticated USING (public.is_system_admin(auth.uid()));
