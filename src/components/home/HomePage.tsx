@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { HomeDataProvider, useHomeData } from './HomeDataContext';
 import { readSnapshot, useRefreshing, writeSnapshot } from '@/lib/snapshot';
 import { loadLayoutPref } from '@/lib/layoutPrefs';
-import { MorningBriefCard } from './MorningBriefCard';
+import { TodayLine } from '@/components/today/TodayLine';
 
 export type HomeCardId = 'calendar' | 'todo' | 'goals';
 
@@ -37,6 +37,9 @@ interface HomePageProps {
   onOpenUnassigned: () => void;
   /** True on app open: start on the last-selected mobile tab instead of Calendar. */
   restoreLastTab?: boolean;
+  /** Open on this widget (a tapped chip on the Today tab). */
+  startTab?: HomeCardId | null;
+  onOpenToday: () => void;
 }
 
 export function HomePage(props: HomePageProps) {
@@ -47,7 +50,7 @@ export function HomePage(props: HomePageProps) {
   );
 }
 
-function HomePageInner({ onOpenCalendarSettings, unassignedCount, onOpenUnassigned, restoreLastTab }: HomePageProps) {
+function HomePageInner({ onOpenCalendarSettings, unassignedCount, onOpenUnassigned, restoreLastTab, startTab, onOpenToday }: HomePageProps) {
   const { user } = useAuth();
   const { todo, owners: { isVisible, keyOf } } = useHomeData();
   // Live open counts for the mobile toggle; chip choices come from user_home_layouts.todo_visibility.
@@ -61,6 +64,7 @@ function HomePageInner({ onOpenCalendarSettings, unassignedCount, onOpenUnassign
   // (the component remounts whenever Home is opened, so it always resets here).
   const [mobileTab, setMobileTab] = useState<HomeCardId>(() => {
     if (peekReminderLink()) return 'todo';
+    if (startTab) return startTab;
     if (restoreLastTab) {
       const raw = readSnapshot<string>(user?.id, 'home-tab');
       const last = raw === 'store' ? 'goals' : raw;
@@ -116,7 +120,7 @@ function HomePageInner({ onOpenCalendarSettings, unassignedCount, onOpenUnassign
           </Button>
         </div>
       </div>
-      <div className="px-6 mt-3 empty:hidden"><MorningBriefCard /></div>
+      <div className="px-6 mt-3 empty:hidden"><TodayLine onOpen={onOpenToday} /></div>
       <div className="px-6 mt-3 lg:hidden">
         <div role="tablist" aria-label="Home widget" className="grid grid-cols-3 gap-1 rounded-full bg-muted p-1">
           {cards.map(id => (

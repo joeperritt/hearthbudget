@@ -1,10 +1,11 @@
 import { TabId } from '@/types/budget';
-import { Home, Wallet, LogOut, MoreHorizontal } from 'lucide-react';
+import { Home, Wallet, LogOut, MoreHorizontal, Sun } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 
-const tabs: { id: TabId; label: string; icon: typeof Home }[] = [
+const ALL_TABS: { id: TabId; label: string; icon: typeof Home }[] = [
   { id: 'home', label: 'Home', icon: Home },
   { id: 'dashboard', label: 'Budget', icon: Wallet },
+  { id: 'today', label: 'Today', icon: Sun },
   { id: 'profile', label: 'More', icon: MoreHorizontal },
 ];
 
@@ -16,10 +17,12 @@ interface SideNavProps {
   onTabChange: (t: TabId) => void;
   activeProfileItem?: ProfileSidebarItem | null;
   onSelectProfileItem?: (item: ProfileSidebarItem) => void;
+  showToday?: boolean;
 }
 
-export function SideNav({ activeTab, onTabChange, activeProfileItem }: SideNavProps) {
+export function SideNav({ activeTab, onTabChange, activeProfileItem, showToday = false }: SideNavProps) {
   const { signOut } = useAuth();
+  const tabs = ALL_TABS.filter(t => t.id !== 'today' || showToday);
   // Budget / Plan tabs live inside More now — when the user is in those, we
   // still want More to look active in the side nav.
   const navActive = (activeTab === 'budget' || activeTab === 'plan') ? 'profile'

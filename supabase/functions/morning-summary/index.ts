@@ -146,8 +146,9 @@ Deno.serve(async (req) => {
         .eq('user_id', p.user_id).or(`last_sent_date.is.null,last_sent_date.neq.${now.date}`).select('user_id');
       if (!claimed?.length) continue;
       // A morning brief posted for today replaces the usual summary; without one the summary goes out as always.
-      const { data: brief } = await admin.from('morning_briefs').select('title, body').eq('user_id', p.user_id).eq('brief_date', now.date).maybeSingle();
-      const payload = pickMorningPush(brief, brief ? null : await buildSummary(admin, p.user_id));
+      const { data: brief } = await admin.from('morning_briefs').select('title, body, summary, focus').eq('user_id', p.user_id).eq('brief_date', now.date).maybeSingle();
+      // A brief with nothing to show (no summary, focus or text) falls back to the usual summary, so something always goes out.
+      const payload = pickMorningPush(brief, null) ?? pickMorningPush(null, await buildSummary(admin, p.user_id));
       if (payload) sent += (await sendToUser(admin, p.user_id, payload)).sent;
     }
     return json({ ok: true, sent });

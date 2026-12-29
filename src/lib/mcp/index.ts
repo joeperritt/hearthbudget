@@ -4,6 +4,7 @@ import getGoals from "./tools/get-goals";
 import getBudget from "./tools/get-budget";
 import getTodos from "./tools/get-todos";
 import getCalendar from "./tools/get-calendar";
+import getFocusHistory from "./tools/get-focus-history";
 import postBrief from "./tools/post-brief";
 import addReminder from "./tools/add-reminder";
 
@@ -13,11 +14,11 @@ const projectRef = import.meta.env['VITE_SUPABASE_PROJECT_ID'] ?? "project-ref-u
 export default defineMcp({
   name: "keeper-budget",
   title: "Keeper Budget",
-  version: "0.1.0",
-  instructions: "Perritt, Joe's family app. Read today's overview, goals, budget summaries, to dos and calendar. The only things that can be saved are the morning brief (post_brief) and a to do with an optional reminder (add_reminder). All dates and times are America/New_York.",
+  version: "0.2.0",
+  instructions: "Perritt, Joe's family app. Read today's overview, goals, budget summaries, to dos, calendar and recent focus items with their done status (get_focus_history). The only things that can be saved are the morning brief with its focus and news (post_brief) and a to do with an optional reminder (add_reminder). All dates and times are America/New_York.",
   auth: auth.oauth.issuer({
     issuer: `https://${projectRef}.supabase.co/auth/v1`,
     acceptedAudiences: "authenticated",
   }),
-  tools: [getOverview, getGoals, getBudget, getTodos, getCalendar, postBrief, addReminder],
+  tools: [getOverview, getGoals, getBudget, getTodos, getCalendar, getFocusHistory, postBrief, addReminder],
 });

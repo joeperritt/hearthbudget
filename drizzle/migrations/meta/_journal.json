@@ -183,6 +183,13 @@
       "when": 1798557924489,
       "tag": "0025_claude_connection_and_morning_briefs",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798559504149,
+      "tag": "0026_structured_morning_briefs",
+      "breakpoints": true
     }
   ]
 }

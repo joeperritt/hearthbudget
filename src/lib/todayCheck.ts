@@ -1,0 +1,59 @@
+/** The Today tab: who gets it, and the live "Perritt check" chips. */
+import { HabitDef, HabitLog, monthCount, weekCount, weekStart } from './habits';
+
+/** Today is Joe's (the household admin's) only, and never part of a "View as" preview. */
+export const showsToday = (a: { isAdmin?: boolean; preview?: unknown }) => Boolean(a.isAdmin) && !a.preview;
+
+export type CheckTarget = 'goals' | 'budget' | 'unassigned' | 'todos';
+export interface CheckChip { key: string; label: string; target: CheckTarget }
+
+const dayDiff = (a: string, b: string) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
+const maxD = (a: string, b: string) => (a > b ? a : b);
+
+/**
+ * How many a goal should have by now: its target times the share of the week or month already
+ * finished (today not counted, and never counting days before the goal started). From the halfway
+ * point on, at least one is expected.
+ */
+export function expectedByNow(h: Pick<HabitDef, 'target' | 'period' | 'start_date'>, today: string) {
+  const month = today.slice(0, 7);
+  const periodStart = h.period === 'week' ? maxD(weekStart(today), `${today.slice(0, 4)}-01-01`) : `${month}-01`;
+  const periodDays = h.period === 'week' ? 7 : new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
+  const elapsed = Math.max(0, dayDiff(maxD(periodStart, h.start_date), today));
+  const target = Number(h.target) || 0;
+  const expected = Math.floor((target * elapsed) / periodDays);
+  return elapsed >= periodDays / 2 && target >= 1 ? Math.max(1, expected) : expected;
+}
+
+export function goalsBehind(habits: HabitDef[], logs: HabitLog[], today: string) {
+  return habits.filter(h => h.active !== false && h.start_date <= today).map(h => {
+    const done = h.period === 'week' ? weekCount(logs, h.id, today) : monthCount(logs, h.id, today);
+    return { habit: h, done, expected: expectedByNow(h, today) };
+  }).filter(g => g.done < g.expected && g.done < Number(g.habit.target));
+}
+
+const dollars = (n: number) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+export function buildCheckChips(o: {
+  habits: HabitDef[]; logs: HabitLog[]; today: string; userId: string | null | undefined;
+  /** Buckets with less than $0 left; null while the budget is still loading. */
+  overBuckets: { name: string; remaining: number }[] | null;
+  unassigned: number;
+  todos: { completed: boolean; due_date: string | null; user_id: string | null }[];
+}): CheckChip[] {
+  const chips: CheckChip[] = goalsBehind(o.habits, o.logs, o.today).map(g => ({
+    key: `goal:${g.habit.id}`, target: 'goals', label: `${g.habit.name} ${g.done}/${g.habit.target} this ${g.habit.period}`,
+  }));
+  const over = o.overBuckets ?? [];
+  if (over.length === 1) chips.push({ key: 'buckets', target: 'budget', label: `${over[0].name} over by ${dollars(over[0].remaining)}` });
+  else if (over.length > 1) chips.push({ key: 'buckets', target: 'budget', label: `${over.length} buckets over budget` });
+  if (o.unassigned > 0) chips.push({ key: 'unassigned', target: 'unassigned', label: `${o.unassigned} to assign` });
+  // The signed-in person's own and Family to dos; never the other person's.
+  const mine = o.todos.filter(t => !t.completed && t.due_date && (t.user_id === null || t.user_id === o.userId));
+  const overdue = mine.filter(t => t.due_date! < o.today).length;
+  const dueToday = mine.filter(t => t.due_date === o.today).length;
+  if (overdue) chips.push({ key: 'overdue', target: 'todos', label: plural(overdue, 'to do overdue', 'to dos overdue') });
+  if (dueToday) chips.push({ key: 'due-today', target: 'todos', label: plural(dueToday, 'to do due today', 'to dos due today') });
+  return chips;
+}

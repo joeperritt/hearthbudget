@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addReminder, beginCall, budgetSection, calendarSection, goalsSection, overviewSection, postBrief, todosSection, OFF_MESSAGE, type CalendarEvent } from '@/lib/mcp/core';
+import { addReminder, beginCall, budgetSection, calendarSection, focusHistory, goalsSection, overviewSection, postBrief, todosSection, OFF_MESSAGE, type CalendarEvent } from '@/lib/mcp/core';
+import { focusKey, normalizeBrief } from '@/lib/brief';
 import { briefPush, pickMorningPush } from '../../supabase/functions/_shared/morning-brief';
 
 const JOE = 'joe-id', KATIE = 'katie-id', HH = 'hh-1';
@@ -49,6 +50,15 @@ function fakeDb(tables: Record<string, Row[]>, caller = JOE) {
       const on = table('claude_connections').some(c => c.user_id === caller && c.enabled);
       if (on) table('claude_tool_calls').push({ user_id: caller, tool_name: args._tool });
       return { data: on, error: null };
+    }
+    if (fn === 'set_brief_focus_done') {
+      // Same rule as the database function: only the caller's own brief, only a title that is on it.
+      const b = table('morning_briefs').find(r => r.user_id === caller && r.brief_date === args._brief_date);
+      const key = focusKey(args._title);
+      if (!b || !(b.focus ?? []).some((f: Row) => focusKey(f.title) === key)) return { data: false, error: null };
+      b.focus_done = { ...(b.focus_done ?? {}) };
+      if (args._done) b.focus_done[key] = '2026-12-29T14:00:00Z'; else delete b.focus_done[key];
+      return { data: true, error: null };
     }
     if (fn === 'compute_remind_at') return { data: `${args._due_date}T${args._due_time}:00-05:00`, error: null };
     return { data: null, error: { message: 'unknown' } };
@@ -193,11 +203,73 @@ describe('read tools', () => {
 describe('write tools', () => {
   it('post_brief keeps one brief per day and replaces it when posted again', async () => {
     const db = fakeDb(seed());
-    expect(await postBrief(db, JOE, { date: TODAY, title: 'Tuesday', body: 'First version' })).toEqual({ saved: true, replaced: false, date: TODAY });
-    expect(await postBrief(db, JOE, { date: TODAY, title: 'Tuesday, updated', body: 'Second version' })).toEqual({ saved: true, replaced: true, date: TODAY });
+    expect(await postBrief(db, JOE, { date: TODAY, title: 'Tuesday', body: 'First version' })).toMatchObject({ saved: true, replaced: false, date: TODAY });
+    expect(await postBrief(db, JOE, { date: TODAY, title: 'Tuesday, updated', body: 'Second version' })).toMatchObject({ saved: true, replaced: true, date: TODAY });
     expect(db.tables.morning_briefs).toHaveLength(1);
     expect(db.tables.morning_briefs[0]).toMatchObject({ user_id: JOE, household_id: HH, brief_date: TODAY, title: 'Tuesday, updated', body: 'Second version' });
     await expect(postBrief(db, JOE, { date: TODAY, title: 'Too long', body: 'x'.repeat(4001) })).rejects.toThrow(/4,000/);
+  });
+  it('post_brief accepts the structured fields and stores them cleaned up', async () => {
+    const db = fakeDb(seed());
+    const r = await postBrief(db, JOE, {
+      date: TODAY, title: ' Tuesday ', summary: 'Quiet day. Two calls.',
+      focus: [{ title: 'Call Clete', note: 'About the trip' }, { title: 'Review Q4 plan' }, { title: 'Write Dad' }],
+      news: [{ headline: 'Fed holds rates', why: 'Client questions likely', source: 'WSJ', url: 'https://www.wsj.com/a' }],
+    }, new Date('2026-12-29T10:21:00Z'));
+    expect(r).toEqual({ saved: true, replaced: false, date: TODAY, focus_count: 3, news_count: 1 });
+    expect(db.tables.morning_briefs[0]).toMatchObject({
+      user_id: JOE, household_id: HH, brief_date: TODAY, title: 'Tuesday', summary: 'Quiet day. Two calls.', body: '',
+      focus: [{ title: 'Call Clete', note: 'About the trip' }, { title: 'Review Q4 plan' }, { title: 'Write Dad' }],
+      news: [{ headline: 'Fed holds rates', why: 'Client questions likely', source: 'WSJ', url: 'https://www.wsj.com/a' }],
+      posted_at: '2026-12-29T10:21:00.000Z',
+    });
+  });
+  it('post_brief refuses fields that are out of bounds, and saves nothing', async () => {
+    const db = fakeDb(seed());
+    const base = { date: TODAY, title: 'Tuesday' };
+    const item = { headline: 'H', why: 'W', source: 'S', url: 'https://example.com' };
+    await expect(postBrief(db, JOE, base)).rejects.toThrow(/at least one/);
+    await expect(postBrief(db, JOE, { ...base, focus: Array.from({ length: 8 }, (_, i) => ({ title: `Item ${i}` })) })).rejects.toThrow(/up to 7/);
+    await expect(postBrief(db, JOE, { ...base, news: Array.from({ length: 9 }, () => item) })).rejects.toThrow(/up to 8/);
+    await expect(postBrief(db, JOE, { ...base, focus: [{ title: '  ' }] })).rejects.toThrow(/focus\[0\]\.title/);
+    await expect(postBrief(db, JOE, { ...base, focus: [{ title: 'Call Clete' }, { title: 'call clete ' }] })).rejects.toThrow(/repeats/);
+    await expect(postBrief(db, JOE, { ...base, news: [{ ...item, why: '' }] })).rejects.toThrow(/news\[0\]\.why/);
+    for (const url of ['javascript:alert(1)', 'ftp://example.com/x', 'example.com/story', 'data:text/html,hi', ''])
+      await expect(postBrief(db, JOE, { ...base, news: [{ ...item, url }] })).rejects.toThrow(/http or https/);
+    await expect(postBrief(db, JOE, { ...base, summary: 'x'.repeat(401) })).rejects.toThrow(/summary/);
+    await expect(postBrief(db, JOE, { ...base, date: '2026-13-45', body: 'x' })).rejects.toThrow(/date/);
+    expect(db.tables.morning_briefs).toHaveLength(0);
+  });
+  it('an older body-only brief still saves and reads back as a brief with no focus or news', async () => {
+    const db = fakeDb(seed());
+    await postBrief(db, JOE, { date: TODAY, title: 'Tuesday', body: 'Plain **text** brief' });
+    const b = normalizeBrief(db.tables.morning_briefs[0]);
+    expect(b).toMatchObject({ title: 'Tuesday', body: 'Plain **text** brief', summary: null, focus: [], news: [] });
+    // A row saved before the structured fields existed (no such columns in a cached copy) reads the same way.
+    expect(normalizeBrief({ id: 'old', brief_date: '2026-12-28', title: 'Monday', body: 'Old body' })).toMatchObject({ body: 'Old body', focus: [], news: [], focus_done: {} });
+  });
+  it('a focus check-off shows in get_focus_history and survives the brief being posted again', async () => {
+    const db = fakeDb(seed());
+    await postBrief(db, JOE, { date: '2026-12-28', title: 'Monday', focus: [{ title: 'Send invoices' }] });
+    await postBrief(db, JOE, { date: TODAY, title: 'Tuesday', focus: [{ title: 'Call Clete', note: 'Trip' }, { title: 'Review Q4 plan' }] });
+    expect((await db.rpc('set_brief_focus_done', { _brief_date: TODAY, _title: 'Call Clete', _done: true })).data).toBe(true);
+    expect((await db.rpc('set_brief_focus_done', { _brief_date: TODAY, _title: 'Not on the list', _done: true })).data).toBe(false);
+    const h = await focusHistory(db, JOE, TODAY);
+    expect(h.days.map(d => d.date)).toEqual([TODAY, '2026-12-28']);
+    expect(h.days[0].focus).toEqual([
+      { title: 'Call Clete', note: 'Trip', done: true, done_at: '2026-12-29T14:00:00Z' },
+      { title: 'Review Q4 plan', note: null, done: false, done_at: null },
+    ]);
+    expect(h.days[1].focus).toEqual([{ title: 'Send invoices', note: null, done: false, done_at: null }]);
+    // Posting the day again keeps the check-off for an unchanged title and drops it for a removed one.
+    await postBrief(db, JOE, { date: TODAY, title: 'Tuesday v2', focus: [{ title: 'Call Clete' }, { title: 'New thing' }] });
+    expect((await focusHistory(db, JOE, TODAY, 1)).days).toEqual([{ date: TODAY, title: 'Tuesday v2', focus: [
+      { title: 'Call Clete', note: null, done: true, done_at: '2026-12-29T14:00:00Z' }, { title: 'New thing', note: null, done: false, done_at: null },
+    ] }]);
+  });
+  it("get_focus_history only ever returns the caller's own briefs", async () => {
+    const db = fakeDb({ ...seed(), morning_briefs: [{ id: 'k', user_id: KATIE, brief_date: TODAY, title: 'Katie day', body: '', focus: [{ title: 'Katie item' }], focus_done: {} }] });
+    expect((await focusHistory(db, JOE, TODAY)).days).toEqual([]);
   });
   it('add_reminder creates a Joe-owned to do tagged from Claude, with a reminder when a time is given', async () => {
     const db = fakeDb(seed());
@@ -222,7 +294,14 @@ describe('write tools', () => {
 
 describe('6:00 morning push', () => {
   const summary = { title: 'Good morning, Joe', body: 'Today: nothing on the calendar\nTo dos: none due\nBudget: all caught up' };
-  it("uses the brief's title and first two lines when a brief exists, and opens the brief card", () => {
+  it('uses the title plus the summary, or the first focus item when there is no summary, and opens the Today tab', () => {
+    const focus = [{ title: 'Call **Clete**', note: 'Trip' }, { title: 'Second' }];
+    expect(pickMorningPush({ title: 'Tuesday brief', summary: 'Quiet day. Two calls.', focus, body: '' }, summary)).toEqual({ title: 'Tuesday brief', body: 'Quiet day. Two calls.', url: '/?brief=1' });
+    expect(pickMorningPush({ title: 'Tuesday brief', summary: null, focus, body: '' }, summary)).toEqual({ title: 'Tuesday brief', body: 'Call Clete', url: '/?brief=1' });
+    // A brief with nothing to show does not swallow the push: the usual summary goes out.
+    expect(pickMorningPush({ title: 'Empty', summary: null, focus: [], body: '' }, null)).toBeNull();
+  });
+  it("uses an older text-only brief's title and first two lines", () => {
     const push = pickMorningPush({ title: 'Tuesday brief', body: '## Focus\n\n- **Hydrate** is 2/5\n- Call Clete\n- More' }, summary);
     expect(push).toEqual({ title: 'Tuesday brief', body: 'Focus\nHydrate is 2/5', url: '/?brief=1' });
     expect(briefPush({ title: 'T', body: 'x'.repeat(500) }).body.length).toBeLessThanOrEqual(180);

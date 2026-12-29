@@ -21,8 +21,8 @@ describe('the connector refuses callers who have not signed in', () => {
     expect(res.status).toBeGreaterThanOrEqual(400);
     expect(await res.text()).not.toContain('daily_and_monthly');
   });
-  it('offers exactly the five read tools and the two write tools', () => {
+  it('offers exactly the six read tools and the two write tools', () => {
     const names = (mcp as unknown as { tools: { name: string }[] }).tools.map(t => t.name);
-    expect(names).toEqual(['get_overview', 'get_goals', 'get_budget', 'get_todos', 'get_calendar', 'post_brief', 'add_reminder']);
+    expect(names).toEqual(['get_overview', 'get_goals', 'get_budget', 'get_todos', 'get_calendar', 'get_focus_history', 'post_brief', 'add_reminder']);
   });
 });

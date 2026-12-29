@@ -1,6 +1,6 @@
 // A tapped morning-brief push opens the app with ?brief=1. The link is captured once at
 // startup (or from a service worker message when the app was already open), the URL is
-// cleaned right away, and the Morning brief card on Home opens once for it.
+// cleaned right away, and the Today tab opens once for it.
 const EVENT = 'perritt-brief-link';
 let pending = false;
 

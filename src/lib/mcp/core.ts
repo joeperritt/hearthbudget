@@ -10,6 +10,7 @@ import { GivingEntry, RecurringItem, givingByMonth } from "@/lib/giving";
 import { NwLineItem, computeTotals } from "@/lib/netWorth";
 import { buildBucketGroups, buildFixedGroup, BucketGroup } from "@/lib/myBuckets";
 import { needsAssignment } from "@/lib/needsAssignment";
+import { focusDoneAt, focusKey, normalizeBrief, safeUrl } from "@/lib/brief";
 import { HomeCalendar, isCalendarVisible, parseCalendarVisibility } from "@/lib/homeCalendars";
 import { CC_PAYMENT_CATEGORY, DEPOSIT_CATEGORY, INCOME_CATEGORY, PRIOR_MONTH_CATEGORY, TRANSFER_CATEGORY, USER_IGNORE_CATEGORY } from "@/types/budget";
 
@@ -245,19 +246,76 @@ export async function overviewSection(db: Db, userId: string, loadEvents: EventL
   };
 }
 
-// ---------- The only two writes ----------
+// ---------- The only two writes (plus reading back focus check-offs) ----------
 
-export async function postBrief(db: Db, userId: string, input: { date: string; title: string; body: string }) {
-  const title = input.title.trim(), body = input.body.trim();
+export interface BriefInput {
+  date: string; title: string; summary?: string; body?: string;
+  focus?: { title: string; note?: string }[];
+  news?: { headline: string; why: string; source: string; url: string }[];
+}
+
+/** Checks a brief and returns exactly what gets stored. Anything out of bounds is refused, never trimmed to fit. */
+export function validateBrief(input: BriefInput) {
+  const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  const title = text(input.title), body = text(input.body), summary = text(input.summary);
   if (!DATE.test(input.date) || Number.isNaN(Date.parse(`${input.date}T00:00:00Z`))) throw new ToolError("date must be YYYY-MM-DD.");
   if (!title || title.length > 200) throw new ToolError("title is required, up to 200 characters.");
-  if (!body || body.length > 4000) throw new ToolError("body is required, up to 4,000 characters.");
+  if (body.length > 4000) throw new ToolError("body can be up to 4,000 characters.");
+  if (summary.length > 400) throw new ToolError("summary can be up to 400 characters (1 to 2 sentences).");
+  if (input.focus !== undefined && !Array.isArray(input.focus)) throw new ToolError("focus must be a list.");
+  if (input.news !== undefined && !Array.isArray(input.news)) throw new ToolError("news must be a list.");
+  if ((input.focus?.length ?? 0) > 7) throw new ToolError("focus can have up to 7 items.");
+  if ((input.news?.length ?? 0) > 8) throw new ToolError("news can have up to 8 items.");
+  const seen = new Set<string>();
+  const focus = (input.focus ?? []).map((f, i) => {
+    const t = text(f?.title), note = text(f?.note);
+    if (!t || t.length > 140) throw new ToolError(`focus[${i}].title is required, up to 140 characters.`);
+    if (note.length > 200) throw new ToolError(`focus[${i}].note can be up to 200 characters.`);
+    if (seen.has(focusKey(t))) throw new ToolError(`focus[${i}].title repeats an earlier focus item.`);
+    seen.add(focusKey(t));
+    return note ? { title: t, note } : { title: t };
+  });
+  const news = (input.news ?? []).map((n, i) => {
+    const headline = text(n?.headline), why = text(n?.why), source = text(n?.source), url = safeUrl(n?.url);
+    if (!headline || headline.length > 200) throw new ToolError(`news[${i}].headline is required, up to 200 characters.`);
+    if (!why || why.length > 300) throw new ToolError(`news[${i}].why is required, up to 300 characters.`);
+    if (!source || source.length > 80) throw new ToolError(`news[${i}].source is required, up to 80 characters.`);
+    if (!url || url.length > 2000) throw new ToolError(`news[${i}].url must be an http or https link.`);
+    return { headline, why, source, url };
+  });
+  if (!body && !summary && !focus.length && !news.length) throw new ToolError("Give at least one of summary, focus, news or body.");
+  return { date: input.date, title, summary: summary || null, body, focus, news };
+}
+
+export async function postBrief(db: Db, userId: string, input: BriefInput, now = new Date()) {
+  const b = validateBrief(input);
   const { householdId } = await profileOf(db, userId);
-  const before = await rows(db.from("morning_briefs").select("id").eq("user_id", userId).eq("brief_date", input.date));
+  const before = await rows(db.from("morning_briefs").select("id").eq("user_id", userId).eq("brief_date", b.date));
+  // Check-offs Joe already made are kept: the done list is not part of what gets written here.
   const { error } = await db.from("morning_briefs").upsert(
-    { household_id: householdId, user_id: userId, brief_date: input.date, title, body }, { onConflict: "user_id,brief_date" });
+    { household_id: householdId, user_id: userId, brief_date: b.date, title: b.title, summary: b.summary, body: b.body, focus: b.focus, news: b.news, posted_at: now.toISOString() },
+    { onConflict: "user_id,brief_date" });
   if (error) throw new ToolError("Perritt couldn't save the brief.");
-  return { saved: true, replaced: before.length > 0, date: input.date };
+  return { saved: true, replaced: before.length > 0, date: b.date, focus_count: b.focus.length, news_count: b.news.length };
+}
+
+/** Joe's focus items from recent days with whether he checked them off, newest day first. */
+export async function focusHistory(db: Db, userId: string, today: string, days = 7) {
+  const span = Math.min(30, Math.max(1, Math.round(Number(days) || 7)));
+  const from = addDays(today, -(span - 1));
+  const list = await rows<Record<string, unknown>>(db.from("morning_briefs").select("id,brief_date,title,body,summary,focus,news,focus_done,posted_at")
+    .eq("user_id", userId).gte("brief_date", from).lte("brief_date", today).order("brief_date", { ascending: false }).limit(31));
+  const briefs = list.map(normalizeBrief).sort((a, b) => b.brief_date.localeCompare(a.brief_date));
+  return {
+    today, from, to: today,
+    days: briefs.map(b => ({
+      date: b.brief_date, title: b.title,
+      focus: b.focus.map(f => {
+        const at = focusDoneAt(b, f.title);
+        return { title: f.title, note: f.note ?? null, done: !!at, done_at: at };
+      }),
+    })),
+  };
 }
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();

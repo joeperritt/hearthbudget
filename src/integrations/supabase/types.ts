@@ -1339,19 +1339,29 @@ export type Database = {
           body: string
           brief_date: string
           created_at: string
+          focus: NonNullable<Json>
+          focus_done: NonNullable<Json>
           household_id: string
           id: string
+          news: NonNullable<Json>
+          posted_at: string
+          summary: string | null
           title: string
           updated_at: string
           user_id: string
         }
         ComputedFields: never
         Insert: {
-          body: string
+          body?: string
           brief_date: string
           created_at?: string
+          focus?: NonNullable<Json>
+          focus_done?: NonNullable<Json>
           household_id: string
           id?: string
+          news?: NonNullable<Json>
+          posted_at?: string
+          summary?: string | null
           title: string
           updated_at?: string
           user_id: string
@@ -1360,8 +1370,13 @@ export type Database = {
           body?: string
           brief_date?: string
           created_at?: string
+          focus?: NonNullable<Json>
+          focus_done?: NonNullable<Json>
           household_id?: string
           id?: string
+          news?: NonNullable<Json>
+          posted_at?: string
+          summary?: string | null
           title?: string
           updated_at?: string
           user_id?: string
@@ -2298,6 +2313,10 @@ export type Database = {
       revoke_all_trusted_devices: {
         Args: { _user_id: string }
         Returns: number
+      }
+      set_brief_focus_done: {
+        Args: { _brief_date: string; _done: boolean; _title: string }
+        Returns: boolean
       }
       set_budget_pref: {
         Args: { pref_key: string; pref_value: boolean }

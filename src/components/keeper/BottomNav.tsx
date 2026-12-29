@@ -1,13 +1,16 @@
 import { TabId } from '@/types/budget';
-import { Home, Wallet, MoreHorizontal } from 'lucide-react';
+import { Home, Wallet, MoreHorizontal, Sun } from 'lucide-react';
 
-const tabs: { id: TabId; label: string; icon: typeof Home }[] = [
+const ALL_TABS: { id: TabId; label: string; icon: typeof Home }[] = [
   { id: 'home', label: 'Home', icon: Home },
   { id: 'dashboard', label: 'Budget', icon: Wallet },
+  { id: 'today', label: 'Today', icon: Sun },
   { id: 'profile', label: 'More', icon: MoreHorizontal },
 ];
 
-export function BottomNav({ activeTab, onTabChange }: { activeTab: TabId; onTabChange: (t: TabId) => void }) {
+export function BottomNav({ activeTab, onTabChange, showToday = false }: { activeTab: TabId; onTabChange: (t: TabId) => void; showToday?: boolean }) {
+  // Today is on Joe's bar only.
+  const tabs = ALL_TABS.filter(t => t.id !== 'today' || showToday);
   // Budget and Plan tabs live inside the More tab now, but a user can still
   // be "on" them via internal navigation — highlight More in those cases.
   const navActive = (activeTab === 'budget' || activeTab === 'plan') ? 'profile'

@@ -12,7 +12,7 @@
   "mcp": {
     "server": {
       "name": "keeper-budget",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "title": "Keeper Budget"
     },
     "tools": [
@@ -128,9 +128,33 @@
         "outputSchema": null
       },
       {
+        "name": "get_focus_history",
+        "title": "Focus history",
+        "description": "Joe's focus items from recent morning briefs, newest day first, with whether he checked each one off and when. Use it to see what he finished and avoid repeating it.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "days": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30,
+              "description": "How many days back to include, counting today. Defaults to 7, at most 30."
+            }
+          },
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
         "name": "post_brief",
         "title": "Post morning brief",
-        "description": "Save Joe's morning brief for a date. Plain text or simple markdown, up to 4,000 characters. One per day: posting again for the same date replaces it. Post before 6:00 AM Eastern for it to be used in the morning notification.",
+        "description": "Save Joe's morning brief for a date; it fills his Today tab. Send date and title, plus any of: summary (1 to 2 sentences), focus (up to 7 things to work on today), news (up to 8 items, each with an http or https link) and body (free text or simple markdown, for older-style briefs). At least one of summary, focus, news or body is needed. One brief per day: posting again for the same date replaces it, and focus items Joe already checked off stay checked when their title is unchanged. Post before 6:00 AM Eastern for the morning notification, which shows the title and the summary (or the first focus item).",
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": false,
@@ -149,19 +173,88 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "description": "Short headline, shown as the notification title."
+              "description": "Short headline, shown at the top of Today and as the notification title."
+            },
+            "summary": {
+              "type": "string",
+              "maxLength": 400,
+              "description": "Optional 1 to 2 sentence summary, up to 400 characters. Used in the notification."
+            },
+            "focus": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 140,
+                    "description": "What to work on, up to 140 characters. Titles must be different from each other."
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "Optional one-line note, up to 200 characters."
+                  }
+                },
+                "required": [
+                  "title"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 7,
+              "description": "Focus items for today, ideally 3 to 5, at most 7. Joe checks them off in the app."
+            },
+            "news": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "headline": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "Headline, up to 200 characters."
+                  },
+                  "why": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300,
+                    "description": "One line on why it matters, up to 300 characters."
+                  },
+                  "source": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "Source name, for example 'WSJ'."
+                  },
+                  "url": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000,
+                    "description": "Link to the article. Must start with http:// or https://."
+                  }
+                },
+                "required": [
+                  "headline",
+                  "why",
+                  "source",
+                  "url"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 8,
+              "description": "News items, at most 8."
             },
             "body": {
               "type": "string",
-              "minLength": 1,
               "maxLength": 4000,
-              "description": "The brief. The first line or two appear in the notification."
+              "description": "Optional free text or simple markdown, up to 4,000 characters."
             }
           },
           "required": [
             "date",
-            "title",
-            "body"
+            "title"
           ],
           "additionalProperties": false,
           "$schema": "http://json-schema.org/draft-07/schema#"

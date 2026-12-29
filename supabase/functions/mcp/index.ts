@@ -252,6 +252,42 @@ function needsAssignment(t, cardIds) {
   return !EXCLUDED_TYPES.has(t.transactionType) || isUnassignedRefund(t, cardIds);
 }
 
+// src/lib/brief.ts
+var focusKey = (title) => title.trim().toLowerCase();
+function safeUrl(u) {
+  if (typeof u !== "string") return null;
+  try {
+    const x = new URL(u.trim());
+    return x.protocol === "http:" || x.protocol === "https:" ? x.href : null;
+  } catch {
+    return null;
+  }
+}
+var str = (v2) => typeof v2 === "string" ? v2.trim() : "";
+function normalizeBrief(row) {
+  const focus = (Array.isArray(row.focus) ? row.focus : []).map((f) => ({ title: str(f?.title), note: str(f?.note) })).filter((f) => f.title).map((f) => f.note ? f : { title: f.title });
+  const news = (Array.isArray(row.news) ? row.news : []).map((n) => {
+    const r = n ?? {};
+    return { headline: str(r.headline), why: str(r.why), source: str(r.source), url: str(r.url) };
+  }).filter((n) => n.headline);
+  const done = {};
+  if (row.focus_done && typeof row.focus_done === "object" && !Array.isArray(row.focus_done)) {
+    for (const [k, v2] of Object.entries(row.focus_done)) if (typeof v2 === "string") done[k] = v2;
+  }
+  return {
+    id: String(row.id),
+    brief_date: String(row.brief_date),
+    title: str(row.title),
+    body: str(row.body),
+    summary: str(row.summary) || null,
+    focus,
+    news,
+    focus_done: done,
+    posted_at: typeof row.posted_at === "string" ? row.posted_at : null
+  };
+}
+var focusDoneAt = (b, title) => b.focus_done[focusKey(title)] ?? null;
+
 // src/lib/homeCalendars.ts
 function parseCalendarVisibility(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
@@ -494,19 +530,66 @@ async function overviewSection(db, userId, loadEvents, today = nyToday()) {
     }
   };
 }
-async function postBrief(db, userId, input) {
-  const title = input.title.trim(), body = input.body.trim();
+function validateBrief(input) {
+  const text = (v2) => typeof v2 === "string" ? v2.trim() : "";
+  const title = text(input.title), body = text(input.body), summary = text(input.summary);
   if (!DATE.test(input.date) || Number.isNaN(Date.parse(`${input.date}T00:00:00Z`))) throw new ToolError("date must be YYYY-MM-DD.");
   if (!title || title.length > 200) throw new ToolError("title is required, up to 200 characters.");
-  if (!body || body.length > 4e3) throw new ToolError("body is required, up to 4,000 characters.");
+  if (body.length > 4e3) throw new ToolError("body can be up to 4,000 characters.");
+  if (summary.length > 400) throw new ToolError("summary can be up to 400 characters (1 to 2 sentences).");
+  if (input.focus !== void 0 && !Array.isArray(input.focus)) throw new ToolError("focus must be a list.");
+  if (input.news !== void 0 && !Array.isArray(input.news)) throw new ToolError("news must be a list.");
+  if ((input.focus?.length ?? 0) > 7) throw new ToolError("focus can have up to 7 items.");
+  if ((input.news?.length ?? 0) > 8) throw new ToolError("news can have up to 8 items.");
+  const seen = /* @__PURE__ */ new Set();
+  const focus = (input.focus ?? []).map((f, i) => {
+    const t = text(f?.title), note = text(f?.note);
+    if (!t || t.length > 140) throw new ToolError(`focus[${i}].title is required, up to 140 characters.`);
+    if (note.length > 200) throw new ToolError(`focus[${i}].note can be up to 200 characters.`);
+    if (seen.has(focusKey(t))) throw new ToolError(`focus[${i}].title repeats an earlier focus item.`);
+    seen.add(focusKey(t));
+    return note ? { title: t, note } : { title: t };
+  });
+  const news = (input.news ?? []).map((n, i) => {
+    const headline = text(n?.headline), why = text(n?.why), source = text(n?.source), url = safeUrl(n?.url);
+    if (!headline || headline.length > 200) throw new ToolError(`news[${i}].headline is required, up to 200 characters.`);
+    if (!why || why.length > 300) throw new ToolError(`news[${i}].why is required, up to 300 characters.`);
+    if (!source || source.length > 80) throw new ToolError(`news[${i}].source is required, up to 80 characters.`);
+    if (!url || url.length > 2e3) throw new ToolError(`news[${i}].url must be an http or https link.`);
+    return { headline, why, source, url };
+  });
+  if (!body && !summary && !focus.length && !news.length) throw new ToolError("Give at least one of summary, focus, news or body.");
+  return { date: input.date, title, summary: summary || null, body, focus, news };
+}
+async function postBrief(db, userId, input, now = /* @__PURE__ */ new Date()) {
+  const b = validateBrief(input);
   const { householdId } = await profileOf(db, userId);
-  const before = await rows(db.from("morning_briefs").select("id").eq("user_id", userId).eq("brief_date", input.date));
+  const before = await rows(db.from("morning_briefs").select("id").eq("user_id", userId).eq("brief_date", b.date));
   const { error } = await db.from("morning_briefs").upsert(
-    { household_id: householdId, user_id: userId, brief_date: input.date, title, body },
+    { household_id: householdId, user_id: userId, brief_date: b.date, title: b.title, summary: b.summary, body: b.body, focus: b.focus, news: b.news, posted_at: now.toISOString() },
     { onConflict: "user_id,brief_date" }
   );
   if (error) throw new ToolError("Perritt couldn't save the brief.");
-  return { saved: true, replaced: before.length > 0, date: input.date };
+  return { saved: true, replaced: before.length > 0, date: b.date, focus_count: b.focus.length, news_count: b.news.length };
+}
+async function focusHistory(db, userId, today, days = 7) {
+  const span = Math.min(30, Math.max(1, Math.round(Number(days) || 7)));
+  const from = addDays(today, -(span - 1));
+  const list = await rows(db.from("morning_briefs").select("id,brief_date,title,body,summary,focus,news,focus_done,posted_at").eq("user_id", userId).gte("brief_date", from).lte("brief_date", today).order("brief_date", { ascending: false }).limit(31));
+  const briefs = list.map(normalizeBrief).sort((a, b) => b.brief_date.localeCompare(a.brief_date));
+  return {
+    today,
+    from,
+    to: today,
+    days: briefs.map((b) => ({
+      date: b.brief_date,
+      title: b.title,
+      focus: b.focus.map((f) => {
+        const at = focusDoneAt(b, f.title);
+        return { title: f.title, note: f.note ?? null, done: !!at, done_at: at };
+      })
+    }))
+  };
 }
 var same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 async function addReminder(db, userId, input, now = /* @__PURE__ */ new Date()) {
@@ -705,17 +788,45 @@ var get_calendar_default = defineTool5({
   }
 });
 
-// src/lib/mcp/tools/post-brief.ts
+// src/lib/mcp/tools/get-focus-history.ts
 import { defineTool as defineTool6 } from "npm:@lovable.dev/mcp-js@3.8.0";
 import { z as z4 } from "npm:zod@^3.25.76";
-var post_brief_default = defineTool6({
+var get_focus_history_default = defineTool6({
+  name: "get_focus_history",
+  title: "Focus history",
+  description: "Joe's focus items from recent morning briefs, newest day first, with whether he checked each one off and when. Use it to see what he finished and avoid repeating it.",
+  inputSchema: {
+    days: z4.number().int().min(1).max(30).optional().describe("How many days back to include, counting today. Defaults to 7, at most 30.")
+  },
+  annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+  handler: async ({ days }, ctx) => {
+    const s = await openSession(ctx, "get_focus_history");
+    return reply(await focusHistory(s.db, s.userId, nyToday(), days));
+  }
+});
+
+// src/lib/mcp/tools/post-brief.ts
+import { defineTool as defineTool7 } from "npm:@lovable.dev/mcp-js@3.8.0";
+import { z as z5 } from "npm:zod@^3.25.76";
+var post_brief_default = defineTool7({
   name: "post_brief",
   title: "Post morning brief",
-  description: "Save Joe's morning brief for a date. Plain text or simple markdown, up to 4,000 characters. One per day: posting again for the same date replaces it. Post before 6:00 AM Eastern for it to be used in the morning notification.",
+  description: "Save Joe's morning brief for a date; it fills his Today tab. Send date and title, plus any of: summary (1 to 2 sentences), focus (up to 7 things to work on today), news (up to 8 items, each with an http or https link) and body (free text or simple markdown, for older-style briefs). At least one of summary, focus, news or body is needed. One brief per day: posting again for the same date replaces it, and focus items Joe already checked off stay checked when their title is unchanged. Post before 6:00 AM Eastern for the morning notification, which shows the title and the summary (or the first focus item).",
   inputSchema: {
-    date: z4.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("The day the brief is for, YYYY-MM-DD (Eastern)."),
-    title: z4.string().min(1).max(200).describe("Short headline, shown as the notification title."),
-    body: z4.string().min(1).max(4e3).describe("The brief. The first line or two appear in the notification.")
+    date: z5.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("The day the brief is for, YYYY-MM-DD (Eastern)."),
+    title: z5.string().min(1).max(200).describe("Short headline, shown at the top of Today and as the notification title."),
+    summary: z5.string().max(400).optional().describe("Optional 1 to 2 sentence summary, up to 400 characters. Used in the notification."),
+    focus: z5.array(z5.object({
+      title: z5.string().min(1).max(140).describe("What to work on, up to 140 characters. Titles must be different from each other."),
+      note: z5.string().max(200).optional().describe("Optional one-line note, up to 200 characters.")
+    })).max(7).optional().describe("Focus items for today, ideally 3 to 5, at most 7. Joe checks them off in the app."),
+    news: z5.array(z5.object({
+      headline: z5.string().min(1).max(200).describe("Headline, up to 200 characters."),
+      why: z5.string().min(1).max(300).describe("One line on why it matters, up to 300 characters."),
+      source: z5.string().min(1).max(80).describe("Source name, for example 'WSJ'."),
+      url: z5.string().min(1).max(2e3).describe("Link to the article. Must start with http:// or https://.")
+    })).max(8).optional().describe("News items, at most 8."),
+    body: z5.string().max(4e3).optional().describe("Optional free text or simple markdown, up to 4,000 characters.")
   },
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   handler: async (args, ctx) => {
@@ -725,17 +836,17 @@ var post_brief_default = defineTool6({
 });
 
 // src/lib/mcp/tools/add-reminder.ts
-import { defineTool as defineTool7 } from "npm:@lovable.dev/mcp-js@3.8.0";
-import { z as z5 } from "npm:zod@^3.25.76";
-var add_reminder_default = defineTool7({
+import { defineTool as defineTool8 } from "npm:@lovable.dev/mcp-js@3.8.0";
+import { z as z6 } from "npm:zod@^3.25.76";
+var add_reminder_default = defineTool8({
   name: "add_reminder",
   title: "Add reminder",
   description: "Create a to do owned by Joe, tagged as from Claude. When a time is given, Joe gets a push reminder at that time. The same text on the same date is never added twice.",
   inputSchema: {
-    text: z5.string().min(1).max(300).describe("What to do."),
-    due_date: z5.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Due date, YYYY-MM-DD (Eastern). Today or later."),
-    due_time: z5.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional().describe("Due time, HH:MM in 24-hour Eastern time. Turns the reminder on."),
-    notes: z5.string().max(2e3).optional().describe("Optional notes.")
+    text: z6.string().min(1).max(300).describe("What to do."),
+    due_date: z6.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Due date, YYYY-MM-DD (Eastern). Today or later."),
+    due_time: z6.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional().describe("Due time, HH:MM in 24-hour Eastern time. Turns the reminder on."),
+    notes: z6.string().max(2e3).optional().describe("Optional notes.")
   },
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   handler: async (args, ctx) => {
@@ -749,13 +860,13 @@ var projectRef = "ttwaapmtayrmwgerzqro";
 var mcp_default = defineMcp({
   name: "keeper-budget",
   title: "Keeper Budget",
-  version: "0.1.0",
-  instructions: "Perritt, Joe's family app. Read today's overview, goals, budget summaries, to dos and calendar. The only things that can be saved are the morning brief (post_brief) and a to do with an optional reminder (add_reminder). All dates and times are America/New_York.",
+  version: "0.2.0",
+  instructions: "Perritt, Joe's family app. Read today's overview, goals, budget summaries, to dos, calendar and recent focus items with their done status (get_focus_history). The only things that can be saved are the morning brief with its focus and news (post_brief) and a to do with an optional reminder (add_reminder). All dates and times are America/New_York.",
   auth: auth.oauth.issuer({
     issuer: `https://${projectRef}.supabase.co/auth/v1`,
     acceptedAudiences: "authenticated"
   }),
-  tools: [get_overview_default, get_goals_default, get_budget_default, get_todos_default, get_calendar_default, post_brief_default, add_reminder_default]
+  tools: [get_overview_default, get_goals_default, get_budget_default, get_todos_default, get_calendar_default, get_focus_history_default, post_brief_default, add_reminder_default]
 });
 
 // lovable-mcp-supabase-entry.ts
