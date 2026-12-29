@@ -782,6 +782,48 @@ export type Database = {
           },
         ]
       }
+      habit_note_entries: {
+        Row: {
+          created_at: string
+          entry_date: string
+          habit_id: string
+          household_id: string
+          id: string
+          recipient: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          entry_date: string
+          habit_id: string
+          household_id: string
+          id?: string
+          recipient: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          entry_date?: string
+          habit_id?: string
+          household_id?: string
+          id?: string
+          recipient?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "habit_note_entries_habit_id_fkey"
+            columns: ["habit_id"]
+            isOneToOne: false
+            referencedRelation: "habit_definitions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       home_list_items: {
         Row: {
           auto_due_date: string | null

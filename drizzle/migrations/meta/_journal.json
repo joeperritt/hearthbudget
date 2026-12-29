@@ -169,6 +169,13 @@
       "when": 1798553459329,
       "tag": "0023_member_display_prefs_read",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798556226457,
+      "tag": "0024_habit_note_entries",
+      "breakpoints": true
     }
   ]
 }

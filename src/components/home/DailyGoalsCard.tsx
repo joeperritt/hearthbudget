@@ -1,14 +1,17 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight, Check, Minus, Plus } from 'lucide-react';
 import { useDailyGoals } from '@/hooks/useDailyGoals';
-import { HabitDef, addDays, canEditDay, currentStreak, monthCount, nyToday, weekCount, ytdWeeklyAvg } from '@/lib/habits';
+import { HabitDef, NoteEntry, addDays, canEditDay, currentStreak, monthCount, noteSummary, nyToday, weekCount, ytdWeeklyAvg } from '@/lib/habits';
+import { NoteEntrySheet, NoteHistorySheet } from './NoteLogSheets';
 import { WidgetSkeleton } from './WidgetSkeleton';
 import { cn } from '@/lib/utils';
 
 const fmtDay = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 export function DailyGoalsCard() {
-  const { habits, logs, loading, setValue } = useDailyGoals();
+  const { habits, logs, notes, loading, setValue, saveNote, deleteNote } = useDailyGoals();
+  const [noteFor, setNoteFor] = useState<{ habit: HabitDef; entry?: NoteEntry } | null>(null);
+  const [historyFor, setHistoryFor] = useState<HabitDef | null>(null);
   const today = nyToday();
   const [day, setDay] = useState(today);
   const daily = habits.filter(h => h.section === 'daily');
@@ -16,7 +19,7 @@ export function DailyGoalsCard() {
   const valueOf = (h: HabitDef) => Number(logs.find(l => l.habit_id === h.id && l.log_date === day)?.value ?? 0);
 
   return (
-    <section className="bg-card rounded-2xl border border-border p-4 shadow-sm lg:h-full lg:flex lg:flex-col lg:min-h-0">
+    <section className="bg-card rounded-2xl border border-border p-4 shadow-sm mb-16 lg:mb-0 lg:h-full lg:flex lg:flex-col lg:min-h-0">
       <h2 className="font-display text-lg font-semibold text-foreground">Daily Goals</h2>
       {loading ? <WidgetSkeleton /> : habits.length === 0 ? <p className="text-xs text-muted-foreground py-2">No goals yet</p> : (
         <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
@@ -32,13 +35,41 @@ export function DailyGoalsCard() {
             <>
               <p className="mt-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Occasional</p>
               <ul className="divide-y divide-border">
-                {occasional.map(h => <HabitRow key={h.id} small h={h} day={day} today={today} value={valueOf(h)} logs={logs} onSet={v => setValue(h.id, day, v)} />)}
+                {occasional.map(h => h.kind === 'note_log'
+                  ? <NoteRow key={h.id} h={h} day={day} today={today} notes={notes} onAdd={() => setNoteFor({ habit: h })} onHistory={() => setHistoryFor(h)} />
+                  : <HabitRow key={h.id} small h={h} day={day} today={today} value={valueOf(h)} logs={logs} onSet={v => setValue(h.id, day, v)} />)}
               </ul>
             </>
           )}
         </div>
       )}
+      <NoteEntrySheet open={!!noteFor} habit={noteFor?.habit ?? null} entry={noteFor?.entry} notes={notes} today={today}
+        onClose={() => setNoteFor(null)} onSave={(name, date) => saveNote(noteFor!.habit.id, name, date, noteFor!.entry?.id)} />
+      <NoteHistorySheet habit={noteFor ? null : historyFor} notes={notes} onClose={() => setHistoryFor(null)}
+        onEdit={entry => setNoteFor({ habit: historyFor!, entry })} onDelete={deleteNote} />
     </section>
+  );
+}
+
+/** A goal that keeps a list of names: the button adds a note, the line under the name opens the history. */
+function NoteRow({ h, day, today, notes, onAdd, onHistory }: { h: HabitDef; day: string; today: string; notes: NoteEntry[]; onAdd: () => void; onHistory: () => void }) {
+  const count = notes.filter(n => n.habit_id === h.id && n.entry_date.startsWith(day.slice(0, 7))).length;
+  const met = count >= h.target;
+  return (
+    <li className="flex items-center gap-3 py-2">
+      <div className="flex-1 min-w-0">
+        <p className="text-[13px] text-foreground">{h.name}</p>
+        <button onClick={onHistory} aria-label={`${h.name} history`} className="block max-w-full truncate text-left text-[11px] text-muted-foreground underline decoration-dotted underline-offset-2 active:text-foreground">
+          {noteSummary(notes, h.id, day, h.target)}
+        </button>
+      </div>
+      {today < h.start_date ? <span className="text-xs text-muted-foreground">N/A</span> : (
+        <button aria-label={`Add ${h.name}`} onClick={onAdd}
+          className={cn('w-7 h-7 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors', met ? 'bg-accent border-accent text-accent-foreground' : 'border-muted-foreground/40 text-muted-foreground')}>
+          {met ? <Check size={13} strokeWidth={3} /> : <Plus size={13} />}
+        </button>
+      )}
+    </li>
   );
 }
 

@@ -396,10 +396,12 @@ export function TransactionsView({
         <h1 className="font-display text-2xl lg:text-3xl font-bold tracking-tight text-foreground">Activity</h1>
         <button
           onClick={onAddTransaction}
-          className="hidden lg:inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-accent text-accent-foreground text-sm font-semibold shadow-sm hover:opacity-90 active:scale-95 transition-all"
+          aria-label="Add transaction"
+          className="inline-flex items-center gap-1 lg:gap-1.5 px-3 py-1.5 lg:px-4 lg:py-2 rounded-lg bg-accent text-accent-foreground text-sm font-semibold shadow-sm hover:opacity-90 active:scale-95 transition-all"
         >
           <Plus size={16} strokeWidth={2.5} />
-          Add Transaction
+          <span className="lg:hidden">Add</span>
+          <span className="hidden lg:inline">Add Transaction</span>
         </button>
       </div>
 
@@ -564,13 +566,6 @@ export function TransactionsView({
           </div>
         )}
       </div>
-
-      <button
-        onClick={onAddTransaction}
-        className="lg:hidden fixed bottom-24 right-6 w-14 h-14 rounded-full bg-accent text-accent-foreground shadow-lg flex items-center justify-center active:scale-95 transition-transform z-40"
-      >
-        <Plus size={24} strokeWidth={2.5} />
-      </button>
 
       <AlertDialog open={!!pendingDeleteId} onOpenChange={(o) => !o && setPendingDeleteId(null)}>
         <AlertDialogContent>

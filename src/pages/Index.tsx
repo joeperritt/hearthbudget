@@ -15,6 +15,7 @@ import { SideNav, ProfileSidebarItem } from '@/components/keeper/SideNav';
 
 import { HomePage } from '@/components/home/HomePage';
 import { KeeperAssistant } from '@/components/assistant/KeeperAssistant';
+import { showsAssistant } from '@/lib/floatingButtons';
 import { BudgetSubNav } from '@/components/keeper/BudgetSubNav';
 
 
@@ -630,7 +631,7 @@ const Index = () => {
       </div>
 
       <BottomNav activeTab={activeTab} onTabChange={handleTabChange} />
-      <KeeperAssistant />
+      {showsAssistant(activeTab) && <KeeperAssistant />}
 
       {budgetReady && (
       <Suspense fallback={null}>

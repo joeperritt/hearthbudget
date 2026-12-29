@@ -1,6 +1,6 @@
 /** Daily Goals date math. All dates are 'YYYY-MM-DD' strings in America/New_York. */
 export interface HabitDef {
-  id: string; user_id: string; name: string; kind: 'yes_no' | 'counter'; target: number;
+  id: string; user_id: string; name: string; kind: 'yes_no' | 'counter' | 'note_log'; target: number;
   period: 'week' | 'month'; section: 'daily' | 'occasional'; sort_order: number; active: boolean; start_date: string;
 }
 export interface HabitLog { habit_id: string; log_date: string; value: number }
@@ -63,3 +63,59 @@ export function monthsLogged(logs: HabitLog[], habitId: string, year: number) {
 }
 
 export const canEditDay = (d: string, today: string, start = TRACKING_START) => d >= start && d <= today;
+
+/** A "who did you write to" entry for note-log goals; one row per note, several a month allowed. */
+export interface NoteEntry { id: string; habit_id: string; entry_date: string; recipient: string }
+
+/** Note entries as ordinary logs (one per habit and day, value = notes that day) so counts and averages work the same way. */
+export function notesAsLogs(entries: NoteEntry[]): HabitLog[] {
+  const m = new Map<string, HabitLog>();
+  for (const e of entries) {
+    const k = `${e.habit_id}|${e.entry_date}`;
+    const cur = m.get(k);
+    if (cur) cur.value += 1; else m.set(k, { habit_id: e.habit_id, log_date: e.entry_date, value: 1 });
+  }
+  return [...m.values()];
+}
+
+const byNewest = (a: NoteEntry, b: NoteEntry) => (a.entry_date < b.entry_date ? 1 : a.entry_date > b.entry_date ? -1 : 0);
+
+/** This goal's entries in the month of d, oldest first. */
+export function monthNotes(entries: NoteEntry[], habitId: string, d: string) {
+  const m = d.slice(0, 7);
+  return entries.filter(e => e.habit_id === habitId && e.entry_date.startsWith(m)).sort((a, b) => -byNewest(a, b));
+}
+
+/** "2 this month · Dad, Clete"; before the first note, the usual "This month 0 of 1". */
+export function noteSummary(entries: NoteEntry[], habitId: string, d: string, target: number) {
+  const list = monthNotes(entries, habitId, d);
+  if (list.length === 0) return `This month 0 of ${target}`;
+  return `${list.length} this month · ${list.map(e => e.recipient).join(', ')}`;
+}
+
+/** History grouped by month, newest month first and newest entry first inside each. */
+export function groupNotesByMonth(entries: NoteEntry[], habitId: string) {
+  const groups: { month: string; label: string; entries: NoteEntry[] }[] = [];
+  for (const e of entries.filter(x => x.habit_id === habitId).sort(byNewest)) {
+    const month = e.entry_date.slice(0, 7);
+    let g = groups[groups.length - 1];
+    if (!g || g.month !== month) {
+      g = { month, label: new Date(month + '-15T12:00:00Z').toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }), entries: [] };
+      groups.push(g);
+    }
+    g.entries.push(e);
+  }
+  return groups;
+}
+
+/** Names used before, most recent first, without repeats (ignoring capitals). */
+export function nameSuggestions(entries: NoteEntry[], limit = 8) {
+  const seen = new Set<string>(); const out: string[] = [];
+  for (const e of [...entries].sort(byNewest)) {
+    const k = e.recipient.trim().toLowerCase();
+    if (!k || seen.has(k)) continue;
+    seen.add(k); out.push(e.recipient.trim());
+    if (out.length >= limit) break;
+  }
+  return out;
+}
