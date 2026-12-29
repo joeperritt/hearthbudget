@@ -74,6 +74,15 @@ describe('tile fill and fixed line', () => {
     expect(fillPct({ budget: 200, remaining: 0 })).toBe(0);
     expect(fillPct({ budget: 200, remaining: -10 })).toBe(0);
   });
+  it("a group's ring shows the share of its budget that is left, and is empty when the group is over", async () => {
+    const { groupFillPct } = await import('@/lib/myBuckets');
+    const row = (budget: number, remaining: number) => ({ id: 'x', name: 'x', kind: 'variable' as const, budget, spent: budget - remaining, remaining });
+    expect(groupFillPct({ rows: [row(300, 300), row(100, 100)], total: 400 })).toBe(1);
+    expect(groupFillPct({ rows: [row(300, 50), row(100, 50)], total: 100 })).toBe(0.25);
+    // One bucket far over outweighs the other: the group is over, so the ring is empty.
+    expect(groupFillPct({ rows: [row(100, -2021), row(200, 150)], total: -1871 })).toBe(0);
+    expect(groupFillPct({ rows: [row(100, 0)], total: 0 })).toBe(0);
+  });
   it('fixed line totals what is left to pay and leaves out bills at $0.00', async () => {
     const { buildFixedGroup } = await import('@/lib/myBuckets');
     const g = buildFixedGroup([{ id: 'a', name: 'Mortgage', budgeted: 2000 }, { id: 'b', name: 'Power', budgeted: 150 }, { id: 'c', name: 'Water', budgeted: 60 }], { a: 2000, c: 20 }, {});

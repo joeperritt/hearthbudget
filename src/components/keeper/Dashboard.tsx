@@ -8,7 +8,7 @@ import { getTransactionAmountPresentation } from '@/lib/transactionAmountDisplay
 import { AppAccount } from '@/hooks/useAccounts';
 import { usePlaidLink } from 'react-plaid-link';
 import { toast } from 'sonner';
-import { BucketLine, MyBuckets } from './MyBuckets';
+import { BucketCard, MyBuckets } from './MyBuckets';
 import { useAuth } from '@/hooks/useAuth';
 import { useBudgetPrefs } from '@/hooks/useBudgetPrefs';
 import { bucketPerson, buildBucketGroups, buildFixedGroup } from '@/lib/myBuckets';
@@ -633,11 +633,10 @@ export function Dashboard({
           onSelectCategory={onSelectCategory} onSelectFixedExpense={onSelectFixedExpense} />
       )}
 
-      {/* 2. Fixed Bills (Joe only), same line of small tiles. Variable categories live on the Categories page. */}
+      {/* 2. Fixed Bills (Joe only), one full-width card in the same style. Variable categories live on the Categories page. */}
       {person === 'joe' && spentByCategory && transferAdjustments && home.fixedGroup.rows.length > 0 && (
-        <div className="mt-4">
-          <h3 className="px-6 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Fixed</h3>
-          <BucketLine group={home.fixedGroup} hideTitle onSelect={r => onSelectFixedExpense?.(r.id)} />
+        <div className="mt-3 lg:mt-4 px-6">
+          <BucketCard group={home.fixedGroup} onSelect={r => onSelectFixedExpense?.(r.id)} />
         </div>
       )}
 

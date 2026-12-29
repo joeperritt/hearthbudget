@@ -69,3 +69,10 @@ export function buildFixedGroup(fixed: BucketSource[], spent: Record<string, num
   });
   return { key: 'fixed', title: 'Fixed', label: 'Fixed', totalNote: 'left to pay', rows, total: rows.reduce((t, r) => t + cents(r.remaining), 0) / 100 };
 }
+
+/** How much of a whole group's budget is left, for its ring: 1 when untouched, 0 when the group is at $0 or over. */
+export function groupFillPct(group: Pick<BucketGroup, 'rows' | 'total'>): number {
+  const budget = group.rows.reduce((t, r) => t + cents(r.budget), 0) / 100;
+  if (!(budget > 0) || group.total <= 0) return 0;
+  return Math.min(group.total / budget, 1);
+}
