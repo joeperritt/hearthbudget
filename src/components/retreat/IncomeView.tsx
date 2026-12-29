@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { isPreviewing } from '@/lib/preview';
 import { supabase } from '@/integrations/supabase/client';
 import { Plus, X } from 'lucide-react';
 import { SubHeader, YearSelect } from './SubHeader';
@@ -15,6 +16,7 @@ interface Deposit { id: string; entry_id: string; label: string; amount: number;
 
 /** Adds any bank paychecks matching an income source's bank rule (idempotent; never re-adds removed ones). */
 export async function syncBankIncome(): Promise<number> {
+  if (isPreviewing()) return 0;
   const { data, error } = await (supabase as any).rpc('sync_bank_income');
   return error ? 0 : Number(data ?? 0);
 }

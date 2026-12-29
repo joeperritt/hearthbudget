@@ -3,6 +3,7 @@ import { ArrowLeft, Bell, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
+import { blockIfPreview } from '@/lib/preview';
 import { Switch } from '@/components/ui/switch';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -48,14 +49,14 @@ export function NotificationsView({ onBack }: { onBack: () => void }) {
   }, [user]);
 
   const savePrefs = async (next: { morning_enabled?: boolean; morning_time?: string; todo_reminders_enabled?: boolean }) => {
-    if (!user) return;
+    if (!user || blockIfPreview()) return;
     const row = { user_id: user.id, morning_enabled: next.morning_enabled ?? enabled, morning_time: next.morning_time ?? time, todo_reminders_enabled: next.todo_reminders_enabled ?? todoEnabled, updated_at: new Date().toISOString() };
     const { error } = await supabase.from('notification_prefs').upsert(row, { onConflict: 'user_id' });
     if (error) toast.error("Couldn't save that setting.");
   };
 
   const subscribe = async () => {
-    if (!user) return;
+    if (!user || blockIfPreview()) return;
     setBusy('sub');
     try {
       const perm = await Notification.requestPermission();
@@ -76,6 +77,7 @@ export function NotificationsView({ onBack }: { onBack: () => void }) {
   };
 
   const sendTest = async () => {
+    if (blockIfPreview()) return;
     setBusy('test');
     const { data, error } = await supabase.functions.invoke('morning-summary', { body: { mode: 'test' } });
     setBusy(null);
@@ -93,7 +95,8 @@ export function NotificationsView({ onBack }: { onBack: () => void }) {
         <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">Notifications</h1>
       </div>
 
-      <div className="px-6 mt-6 space-y-4">
+      {/* In "View as", taps on these settings are stopped before any switch moves. */}
+      <div className="px-6 mt-6 space-y-4" onClickCapture={e => { if (blockIfPreview()) { e.preventDefault(); e.stopPropagation(); } }}>
         <div className="bg-card rounded-xl p-4 shadow-sm border border-border space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div>

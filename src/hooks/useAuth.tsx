@@ -1,8 +1,11 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, ReactNode } from 'react';
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { clearSnapshots, readSnapshot, writeSnapshot } from '@/lib/snapshot';
 import { applyTheme, themeFor } from '@/lib/theme';
+import { isPreviewing, setPreviewUser } from '@/lib/preview';
+
+const firstName = (name: string | null | undefined) => (name ?? '').trim().split(/\s+/)[0] || 'them';
 
 interface Profile {
   id: string;
@@ -21,6 +24,12 @@ interface AuthContextType {
   loading: boolean;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
+  /** Set while the admin is viewing the app as another household member (view only). */
+  preview: { name: string } | null;
+  /** The person the admin can view as. Always null for everyone else, and while a preview is on. */
+  previewTarget: { name: string } | null;
+  startPreview: () => void;
+  stopPreview: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -31,6 +40,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
+  // "View as": the other household member, for the admin only. Never saved, so a restart is always the real login.
+  const [target, setTarget] = useState<Profile | null>(null);
+  const [viewing, setViewing] = useState<Profile | null>(null);
+
+  const stopPreview = useCallback(() => { setPreviewUser(null); setViewing(null); }, []);
+  const startPreview = () => {
+    if (!user || !isAdmin || !target || viewing) return;
+    setPreviewUser(target.user_id); // before the screens re-open, so nothing is read from or written to saved screens
+    setViewing(target);
+  };
+
+  useEffect(() => {
+    if (!user || !profile || profile.user_id !== user.id || !isAdmin) { setTarget(null); return; }
+    let cancelled = false;
+    supabase.from('profiles').select('*').eq('household_id', profile.household_id).neq('user_id', user.id).order('created_at').limit(1)
+      .then(({ data }) => { if (!cancelled) setTarget((data?.[0] as Profile | undefined) ?? null); });
+    return () => { cancelled = true; };
+  }, [user?.id, profile?.user_id, profile?.household_id, isAdmin]);
+
+  // A preview ends the moment the real login is gone or is not an admin.
+  useEffect(() => { if (viewing && (!user || !isAdmin)) stopPreview(); }, [viewing, user?.id, isAdmin, stopPreview]);
 
   const fetchProfile = async (userId: string) => {
     const { data } = await supabase.from('profiles').select('*').eq('user_id', userId).single();
@@ -58,18 +88,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   // Colors follow the signed-in person; the sign-in screen keeps the original look.
-  useEffect(() => { applyTheme(user && profile && profile.user_id === user.id ? themeFor(profile) : 'classic'); }, [user?.id, profile]);
+  useEffect(() => {
+    if (user && viewing) applyTheme(themeFor(viewing));
+    else applyTheme(user && profile && profile.user_id === user.id ? themeFor(profile) : 'classic');
+  }, [user?.id, profile, viewing]);
 
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       setSession(session);
       setUser(session?.user ?? null);
-      if (event === 'SIGNED_OUT') clearSnapshots();
+      if (event === 'SIGNED_OUT') { stopPreview(); clearSnapshots(); }
       if (session?.user) {
         seedFromSnapshot(session.user.id);
         setTimeout(async () => {
           await Promise.all([fetchProfile(session.user.id), checkAdmin(session.user.id)]);
-          supabase.from('profiles')
+          if (!isPreviewing()) supabase.from('profiles')
             .update({ last_seen_at: new Date().toISOString() } as any)
             .eq('user_id', session.user.id).then(() => {});
         }, 0);
@@ -100,6 +133,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
+    stopPreview();
     clearSnapshots();
     await supabase.auth.signOut();
     clearSnapshots();
@@ -107,8 +141,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsAdmin(false);
   };
 
+  // While previewing, every screen sees the other person as "the signed-in person" (their id, name and
+  // theme, and not an admin). The real sign-in is untouched and every save is blocked (src/lib/previewGuard.ts).
+  const active = user && viewing ? viewing : null;
+  const shownUser = useMemo(() => (user && active ? ({ ...user, id: active.user_id } as User) : user), [user, active?.user_id]);
+
   return (
-    <AuthContext.Provider value={{ user, session, profile, isAdmin, loading, signIn, signOut }}>
+    <AuthContext.Provider value={{
+      user: shownUser, session, profile: active ?? profile, isAdmin: active ? false : isAdmin, loading, signIn, signOut,
+      preview: active ? { name: firstName(active.display_name) } : null,
+      previewTarget: !active && user && isAdmin && target ? { name: firstName(target.display_name) } : null,
+      startPreview, stopPreview,
+    }}>
       {children}
     </AuthContext.Provider>
   );

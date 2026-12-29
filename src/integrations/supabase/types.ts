@@ -2098,6 +2098,7 @@ export type Database = {
         Returns: number
       }
       get_household_id: { Args: Record<PropertyKey, never>; Returns: string }
+      get_member_display_prefs: { Args: { _user_id: string }; Returns: Json }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

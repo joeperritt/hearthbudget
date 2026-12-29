@@ -162,6 +162,13 @@
       "when": 1798551776394,
       "tag": "0022_app_config_admin_read",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798553459329,
+      "tag": "0023_member_display_prefs_read",
+      "breakpoints": true
     }
   ]
 }

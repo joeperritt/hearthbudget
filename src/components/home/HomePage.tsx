@@ -1,6 +1,5 @@
 import { onReminderLink, peekReminderLink } from '@/lib/reminderLink';
 import { useEffect, useState } from 'react';
-import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { WeatherStrip } from './WeatherStrip';
 import { CalendarCard } from './CalendarCard';
@@ -10,6 +9,7 @@ import { Check, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { HomeDataProvider, useHomeData } from './HomeDataContext';
 import { readSnapshot, useRefreshing, writeSnapshot } from '@/lib/snapshot';
+import { loadLayoutPref } from '@/lib/layoutPrefs';
 
 export type HomeCardId = 'calendar' | 'todo' | 'goals';
 
@@ -75,7 +75,7 @@ function HomePageInner({ onOpenCalendarSettings, unassignedCount, onOpenUnassign
   useEffect(() => {
     if (!user) return;
     try { window.localStorage.removeItem(`perritt-snap:${user.id}:home-list-store`); } catch { /* ignore */ }
-    supabase.from('user_home_layouts').select('cards').eq('user_id', user.id).maybeSingle().then(({ data, error }) => {
+    loadLayoutPref(user.id, 'cards').then(({ data, error }) => {
       if (error) return;
       const list = normalizeHomeCards(data?.cards);
       setCards(list);

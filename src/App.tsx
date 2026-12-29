@@ -9,11 +9,12 @@ import Login from "./pages/Login.tsx";
 import ForgotPassword from "./pages/ForgotPassword.tsx";
 import ResetPassword from "./pages/ResetPassword.tsx";
 import NotFound from "./pages/NotFound.tsx";
+import { PreviewBanner } from "@/components/keeper/PreviewBanner";
 
 const queryClient = new QueryClient();
 
 function AuthGate() {
-  const { user, loading } = useAuth();
+  const { user, loading, preview } = useAuth();
 
   if (loading) {
     return (
@@ -26,18 +27,22 @@ function AuthGate() {
   }
 
   return (
+    <div className={preview ? 'pt-7' : undefined}>
+    <PreviewBanner />
     <Routes>
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       {user ? (
         <>
-          <Route path="/" element={<Index />} />
+          {/* The key re-opens every screen when "View as" starts or ends, so nothing carries over. */}
+          <Route path="/" element={<Index key={user.id} />} />
           <Route path="*" element={<NotFound />} />
         </>
       ) : (
         <Route path="*" element={<Login />} />
       )}
     </Routes>
+    </div>
   );
 }
 

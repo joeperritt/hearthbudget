@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
+import { blockIfPreview } from '@/lib/preview';
 
 export type ReminderKind = 'at' | 'before15' | 'before1h' | 'morning_of' | 'day_before' | 'custom';
 export interface ReminderRule { kind: ReminderKind; custom_at?: string }
@@ -41,7 +42,7 @@ export function useTodoReminders() {
   }, [user, load]);
 
   const save = async (todoId: string, rule: ReminderRule | null, due: { date: string; time: string | null }, customAt?: string) => {
-    if (!user) return;
+    if (!user || blockIfPreview()) return;
     if (!rule) {
       setMine(prev => { const n = { ...prev }; delete n[todoId]; return n; });
       await supabase.from('todo_reminders').delete().eq('todo_id', todoId).eq('user_id', user.id);
@@ -64,6 +65,7 @@ export function useTodoReminders() {
   };
 
   const snooze = async (todoId: string, action: 'hour' | 'tomorrow') => {
+    if (blockIfPreview()) return null;
     const { data, error } = await supabase.rpc('snooze_todo_reminder' as never, { _todo_id: todoId, _action: action } as never) as { data: string | null; error: unknown };
     if (error || !data) { toast.error("Couldn't snooze that reminder."); return null; }
     return data;

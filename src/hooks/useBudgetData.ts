@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { readSnapshot, trackRefresh, writeSnapshot } from '@/lib/snapshot';
+import { blockIfPreview, isPreviewing } from '@/lib/preview';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { format } from 'date-fns';
@@ -462,7 +463,7 @@ export function useBudgetData() {
   // automatically snapshot and advance to the current month
   const autoTransitionDone = useRef(false);
   useEffect(() => {
-    if (!householdId || !activeMonth || loading || !fresh || autoTransitionDone.current) return;
+    if (!householdId || !activeMonth || loading || !fresh || autoTransitionDone.current || isPreviewing()) return;
     const currentCalendarMonth = format(new Date(), 'yyyy-MM');
     if (activeMonth < currentCalendarMonth && categories.length > 0) {
       autoTransitionDone.current = true;
@@ -912,7 +913,17 @@ export function useBudgetData() {
     await supabase.from('households').update({ planning_data: data } as any).eq('id', householdId);
   }, [householdId]);
 
+  // "View as" is view only: every change is refused before it touches the screen or the database.
+  const previewing = isPreviewing();
+  const mutators = useMemo(() => {
+    const all = { addTransactions, deleteTransaction, addTransfer, deleteTransfer, updateCategories, updateFixedExpenses, addCategoryForMonth, addFixedExpenseForMonth, removeCategoryFromMonth, removeFixedExpenseFromMonth, startNewMonth, updatePlanningData, setMonthAmountOverride, moveCategoryToFixed, moveFixedToCategory, setCategoryNotesRequired, setFixedNotesRequired };
+    if (!previewing) return all;
+    const refuse = async () => { blockIfPreview(); return undefined; };
+    return Object.fromEntries(Object.keys(all).map(k => [k, refuse])) as unknown as typeof all;
+  }, [previewing, addTransactions, deleteTransaction, addTransfer, deleteTransfer, updateCategories, updateFixedExpenses, addCategoryForMonth, addFixedExpenseForMonth, removeCategoryFromMonth, removeFixedExpenseFromMonth, startNewMonth, updatePlanningData, setMonthAmountOverride, moveCategoryToFixed, moveFixedToCategory, setCategoryNotesRequired, setFixedNotesRequired]);
+
   return {
+    ...mutators,
     categories,
     fixedExpenses,
     transactions,
@@ -922,23 +933,6 @@ export function useBudgetData() {
     planningData,
     loading,
     householdId: householdId || '',
-    addTransactions,
-    deleteTransaction,
-    addTransfer,
-    deleteTransfer,
-    updateCategories,
-    updateFixedExpenses,
-    addCategoryForMonth,
-    addFixedExpenseForMonth,
-    removeCategoryFromMonth,
-    removeFixedExpenseFromMonth,
-    startNewMonth,
-    updatePlanningData,
     monthAmountOverrides,
-    setMonthAmountOverride,
-    moveCategoryToFixed,
-    moveFixedToCategory,
-    setCategoryNotesRequired,
-    setFixedNotesRequired,
   };
 }

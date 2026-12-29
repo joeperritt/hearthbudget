@@ -4,6 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { Recurrence } from '@/lib/recurrence';
 import { readSnapshot, trackRefresh, writeSnapshot } from '@/lib/snapshot';
+import { blockIfPreview } from '@/lib/preview';
 
 export type HomeListType = 'todo';
 
@@ -62,7 +63,7 @@ export function useHomeList(listType: HomeListType) {
 
   const add = async (text: string, opts: { owner?: string | null; due_date?: string | null; due_time?: string | null; notes?: string | null; recurrence?: Recurrence | null } = {}) => {
     const t = text.trim().slice(0, 300);
-    if (!t || !householdId || !user) return null;
+    if (!t || !householdId || !user || blockIfPreview()) return null;
     const owner = listType === 'todo' ? (opts.owner === undefined ? user.id : opts.owner) : null;
     const tempId = `temp-${Date.now()}`;
     setItems(prev => [{ id: tempId, text: t, completed: false, created_at: new Date().toISOString(), completed_at: null, user_id: owner, due_date: opts.due_date ?? null, due_time: opts.due_time ?? null, notes: opts.notes ?? null, recurrence: opts.recurrence ?? null, series_id: null }, ...prev]);
@@ -78,6 +79,7 @@ export function useHomeList(listType: HomeListType) {
   };
 
   const update = async (id: string, patch: HomeListPatch) => {
+    if (blockIfPreview()) return false;
     const full: HomeListPatch & { completed_at?: string | null } = { ...patch };
     if ('completed' in patch) full.completed_at = patch.completed ? new Date().toISOString() : null;
     if (patch.due_date === null) { full.due_time = null; full.recurrence = null; }
@@ -93,12 +95,14 @@ export function useHomeList(listType: HomeListType) {
   const toggle = (item: HomeListItem) => update(item.id, { completed: !item.completed });
 
   const remove = async (id: string) => {
+    if (blockIfPreview()) return;
     setItems(prev => prev.filter(i => i.id !== id));
     await supabase.from('home_list_items').delete().eq('id', id);
   };
 
   /** Recurring: "delete this one" completes it (the database creates the next) and then removes it. */
   const skipOccurrence = async (item: HomeListItem) => {
+    if (blockIfPreview()) return;
     setItems(prev => prev.filter(i => i.id !== item.id));
     if (!item.completed) await supabase.from('home_list_items').update({ completed: true, completed_at: new Date().toISOString() }).eq('id', item.id);
     await supabase.from('home_list_items').delete().eq('id', item.id);
@@ -107,7 +111,7 @@ export function useHomeList(listType: HomeListType) {
 
   const clearCompleted = async () => {
     const ids = items.filter(i => i.completed).map(i => i.id);
-    if (!ids.length) return;
+    if (!ids.length || blockIfPreview()) return;
     setItems(prev => prev.filter(i => !i.completed));
     await supabase.from('home_list_items').delete().in('id', ids);
   };

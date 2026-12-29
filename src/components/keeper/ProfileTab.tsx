@@ -1,4 +1,4 @@
-import { LogOut, Building2, ShieldCheck, ChevronRight, CalendarDays, BarChart3, CalendarClock, Bell, Mountain } from 'lucide-react';
+import { LogOut, Building2, ShieldCheck, ChevronRight, CalendarDays, BarChart3, CalendarClock, Bell, Mountain, Eye } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 
 export type ProfileTabSelection =
@@ -16,7 +16,7 @@ interface ProfileTabProps {
 }
 
 export function ProfileTab({ onSelect }: ProfileTabProps) {
-  const { signOut, profile } = useAuth();
+  const { signOut, profile, previewTarget, startPreview } = useAuth();
   return (
     <div className="max-w-lg mx-auto pb-12">
       <div className="px-6 pt-12 safe-top">
@@ -80,6 +80,16 @@ export function ProfileTab({ onSelect }: ProfileTabProps) {
           subtitle="Month over month spending comparison"
           onClick={() => onSelect('trends')}
         />
+
+        {previewTarget && (
+          <Tile
+            accent="neutral"
+            icon={Eye}
+            title={`View as ${previewTarget.name}`}
+            subtitle={`See the app the way ${previewTarget.name} sees it. Nothing is saved.`}
+            onClick={startPreview}
+          />
+        )}
       </div>
 
       {/* Log Out */}

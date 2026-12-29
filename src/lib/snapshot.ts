@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { isPreviewId, isPreviewing } from '@/lib/preview';
 
 /**
  * Last-known screen data per signed-in user, so the app can show it instantly
@@ -11,7 +12,8 @@ const PREFIX = 'perritt-snap:';
 const keyFor = (userId: string, part: string) => `${PREFIX}${userId}:${part}`;
 
 export function readSnapshot<T>(userId: string | null | undefined, part: string): T | null {
-  if (!userId) return null;
+  // "View as" never shows or touches saved screens: not the real person's, not the previewed person's.
+  if (!userId || isPreviewing() || isPreviewId(userId)) return null;
   try {
     const raw = window.localStorage.getItem(keyFor(userId, part));
     if (!raw) return null;
@@ -24,7 +26,7 @@ export function readSnapshot<T>(userId: string | null | undefined, part: string)
 }
 
 export function writeSnapshot(userId: string | null | undefined, part: string, data: unknown) {
-  if (!userId) return;
+  if (!userId || isPreviewing() || isPreviewId(userId)) return;
   try {
     window.localStorage.setItem(keyFor(userId, part), JSON.stringify({ v: SNAPSHOT_VERSION, u: userId, t: Date.now(), d: data }));
   } catch { /* storage full or unavailable: ignore */ }

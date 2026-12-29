@@ -3,6 +3,8 @@ import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { readSnapshot, trackRefresh, writeSnapshot } from '@/lib/snapshot';
+import { loadLayoutPref } from '@/lib/layoutPrefs';
+import { blockIfPreview } from '@/lib/preview';
 
 type Prefs = { show_other_buckets?: boolean };
 
@@ -17,7 +19,7 @@ export function useBudgetPrefs() {
 
   const load = useCallback(async () => {
     if (!user) return;
-    const { data, error } = await supabase.from('user_home_layouts').select('budget_prefs').eq('user_id', user.id).maybeSingle();
+    const { data, error } = await loadLayoutPref(user.id, 'budget_prefs');
     if (error || pending.current) return; // keep what's on screen
     const raw = data?.budget_prefs;
     const next: Prefs = raw && typeof raw === 'object' && !Array.isArray(raw) ? { show_other_buckets: (raw as Record<string, unknown>).show_other_buckets === true } : {};
@@ -34,7 +36,7 @@ export function useBudgetPrefs() {
 
   const showOther = prefs.show_other_buckets === true;
   const setShowOther = async (value: boolean) => {
-    if (pending.current || !user) return;
+    if (pending.current || !user || blockIfPreview()) return;
     pending.current = true;
     setPrefs({ show_other_buckets: value });
     const { error } = await supabase.rpc('set_budget_pref', { pref_key: 'show_other_buckets', pref_value: value });

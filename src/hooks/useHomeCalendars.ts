@@ -3,6 +3,8 @@ import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { readSnapshot, trackRefresh, writeSnapshot } from '@/lib/snapshot';
+import { loadLayoutPref } from '@/lib/layoutPrefs';
+import { blockIfPreview } from '@/lib/preview';
 import { CalendarVisibility, HomeCalendar, isCalendarVisible, parseCalendarVisibility } from '@/lib/homeCalendars';
 
 export function useHomeCalendars() {
@@ -23,7 +25,7 @@ export function useHomeCalendars() {
     if (!user || !profile?.household_id) return;
     const [calendarResult, layoutResult] = await Promise.all([
       supabase.from('household_calendars').select('id, label, owner_user_id, color, read_only, google_calendar_id').eq('household_id', profile.household_id).order('created_at'),
-      supabase.from('user_home_layouts').select('calendar_visibility').eq('user_id', user.id).maybeSingle(),
+      loadLayoutPref(user.id, 'calendar_visibility'),
     ]);
     if (calendarResult.error || layoutResult.error) {
       // With a snapshot on screen, keep it instead of showing an error.
@@ -54,7 +56,7 @@ export function useHomeCalendars() {
   }, [load]);
 
   const toggle = async (calendar: HomeCalendar) => {
-    if (!user || pending.current.has(calendar.id)) return;
+    if (!user || pending.current.has(calendar.id) || blockIfPreview()) return;
     const previous = isCalendarVisible(calendar, user.id, choices);
     pending.current.set(calendar.id, !previous);
     setChoices(current => ({ ...current, [calendar.id]: !previous }));

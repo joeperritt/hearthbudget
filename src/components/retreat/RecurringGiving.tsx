@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { toast } from 'sonner';
+import { isPreviewing } from '@/lib/preview';
 
 const $ = (n: number) => `$${fmtCents(n)}`;
 const num = (s: string) => Number(s.replace(/[$,\s]/g, ''));
@@ -16,6 +17,7 @@ const sel = 'h-10 rounded-md border border-border bg-card px-2 text-sm';
 
 /** Creates any missing recurring gifts from start month through this month (never future months, never twice). */
 export async function generateRecurring(): Promise<number> {
+  if (isPreviewing()) return 0;
   const { data, error } = await (supabase as any).rpc('generate_recurring_giving');
   return error ? 0 : Number(data ?? 0);
 }

@@ -3,6 +3,8 @@ import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { readSnapshot, trackRefresh, writeSnapshot } from '@/lib/snapshot';
+import { loadLayoutPref } from '@/lib/layoutPrefs';
+import { blockIfPreview } from '@/lib/preview';
 
 export interface TodoOwner { key: string; userId: string | null; label: string; color: string }
 
@@ -25,7 +27,7 @@ export function useTodoOwners() {
     const [m, c, l] = await Promise.all([
       supabase.from('profiles').select('user_id, display_name').eq('household_id', profile.household_id).order('display_name'),
       supabase.from('household_calendars').select('owner_user_id, color').eq('household_id', profile.household_id).order('created_at'),
-      supabase.from('user_home_layouts').select('todo_visibility').eq('user_id', user.id).maybeSingle(),
+      loadLayoutPref(user.id, 'todo_visibility'),
     ]);
     if (m.error || c.error || l.error) return; // keep what's on screen
     const cals = c.data ?? [];
@@ -60,7 +62,7 @@ export function useTodoOwners() {
   const ownerOf = (userId: string | null) => owners.find(o => o.key === keyOf(userId));
 
   const toggle = async (key: string) => {
-    if (pending.current.has(key)) return;
+    if (pending.current.has(key) || blockIfPreview()) return;
     const next = !isVisible(key);
     pending.current.add(key);
     setChoices(c => ({ ...c, [key]: next }));

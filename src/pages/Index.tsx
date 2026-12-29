@@ -8,6 +8,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { onReminderLink } from '@/lib/reminderLink';
 import { readSnapshot, writeSnapshot } from '@/lib/snapshot';
+import { isPreviewing } from '@/lib/preview';
 import { creditCardIds, needsAssignment } from '@/lib/needsAssignment';
 import { BottomNav } from '@/components/keeper/BottomNav';
 import { SideNav, ProfileSidebarItem } from '@/components/keeper/SideNav';
@@ -126,7 +127,7 @@ const Index = () => {
   }, []);
 
   useEffect(() => {
-    if (!householdId) return;
+    if (!householdId || isPreviewing()) return; // a preview never starts a bank sync
     let cancelled = false;
     (async () => {
       const { data } = await supabase
