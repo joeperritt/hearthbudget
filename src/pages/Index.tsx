@@ -7,6 +7,7 @@ import { useBudgetInsights } from '@/hooks/useBudgetInsights';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { onReminderLink } from '@/lib/reminderLink';
+import { onBriefLink } from '@/lib/briefLink';
 import { readSnapshot, writeSnapshot } from '@/lib/snapshot';
 import { isPreviewing } from '@/lib/preview';
 import { creditCardIds, needsAssignment } from '@/lib/needsAssignment';
@@ -32,6 +33,7 @@ const InsightsSection = lazy(() => import('@/components/keeper/InsightsSection')
 const AskAIChatSheet = lazy(() => import('@/components/keeper/AskAIChatSheet').then(m => ({ default: m.AskAIChatSheet })));
 const BankConnectionView = lazy(() => import('@/components/keeper/BankConnectionView').then(m => ({ default: m.BankConnectionView })));
 const SecurityView = lazy(() => import('@/components/keeper/SecurityView').then(m => ({ default: m.SecurityView })));
+const ClaudeConnectionView = lazy(() => import('@/components/keeper/ClaudeConnectionView').then(m => ({ default: m.ClaudeConnectionView })));
 const NotificationsView = lazy(() => import('@/components/keeper/NotificationsView').then(m => ({ default: m.NotificationsView })));
 const SpendingTrendsView = lazy(() => import('@/components/keeper/SpendingTrendsView').then(m => ({ default: m.SpendingTrendsView })));
 const BudgetTabView = lazy(() => import('@/components/keeper/BudgetTabView').then(m => ({ default: m.BudgetTabView })));
@@ -46,7 +48,7 @@ const ScreenLoader = () => (
   </div>
 );
 
-type ProfileSubView = 'menu' | 'settings' | 'bank-connections' | 'trends' | 'security' | 'calendars' | 'notifications' | '2717';
+type ProfileSubView = 'menu' | 'settings' | 'bank-connections' | 'trends' | 'security' | 'calendars' | 'notifications' | '2717' | 'claude';
 
 const Index = () => {
   const {
@@ -158,6 +160,7 @@ const Index = () => {
   const [homeResetKey, setHomeResetKey] = useState(0);
   // A reminder tapped while the app was open on another screen: go to Home (To Do opens the sheet).
   useEffect(() => onReminderLink(() => { setSelectedCategoryId(null); setSelectedFixedExpenseId(null); setActiveTab('home'); }), []);
+  useEffect(() => onBriefLink(() => { setSelectedCategoryId(null); setSelectedFixedExpenseId(null); setActiveTab('home'); }), []);
   const [activityInitialFilter, setActivityInitialFilter] = useState<string | undefined>(undefined);
 
   // Allow other components (e.g. Dashboard reconnect banner) to navigate to
@@ -619,6 +622,9 @@ const Index = () => {
         )}
         {activeTab === 'profile' && profileSubView === 'notifications' && (
           <NotificationsView onBack={() => setProfileSubView('menu')} />
+        )}
+        {activeTab === 'profile' && profileSubView === 'claude' && (
+          <ClaudeConnectionView onBack={() => setProfileSubView('menu')} />
         )}
         {activeTab === 'profile' && profileSubView === '2717' && (
           <RetreatHub onBack={() => setProfileSubView('menu')} />

@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 import { createECDH, createHash } from 'node:crypto';
 import { getGoogleAccessToken, hasServiceAccount } from '../_shared/google-auth.ts';
+import { pickMorningPush } from '../_shared/morning-brief.ts';
 
 const TZ = 'America/New_York';
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
@@ -90,12 +91,12 @@ async function buildSummary(db: SupabaseClient, userId: string) {
   return { title: `Good morning, ${prof.display_name.split(' ')[0]}`, body: [calLine, todoLine, budgetLine].join('\n') };
 }
 
-async function sendToUser(db: SupabaseClient, userId: string, payload: { title: string; body: string }) {
+async function sendToUser(db: SupabaseClient, userId: string, payload: { title: string; body: string; url?: string }) {
   const { data: subs } = await db.from('push_subscriptions').select('id, endpoint, keys').eq('user_id', userId);
   let sent = 0;
   for (const s of subs ?? []) {
     try {
-      await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys as { p256dh: string; auth: string } }, JSON.stringify({ ...payload, url: '/' }), { TTL: 3600 });
+      await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys as { p256dh: string; auth: string } }, JSON.stringify({ ...payload, url: payload.url ?? '/' }), { TTL: 3600 });
       sent++;
       await db.from('push_subscriptions').update({ last_success_at: new Date().toISOString() }).eq('id', s.id);
     } catch (e) {
@@ -144,8 +145,10 @@ Deno.serve(async (req) => {
       const { data: claimed } = await admin.from('notification_prefs').update({ last_sent_date: now.date })
         .eq('user_id', p.user_id).or(`last_sent_date.is.null,last_sent_date.neq.${now.date}`).select('user_id');
       if (!claimed?.length) continue;
-      const summary = await buildSummary(admin, p.user_id);
-      if (summary) sent += (await sendToUser(admin, p.user_id, summary)).sent;
+      // A morning brief posted for today replaces the usual summary; without one the summary goes out as always.
+      const { data: brief } = await admin.from('morning_briefs').select('title, body').eq('user_id', p.user_id).eq('brief_date', now.date).maybeSingle();
+      const payload = pickMorningPush(brief, brief ? null : await buildSummary(admin, p.user_id));
+      if (payload) sent += (await sendToUser(admin, p.user_id, payload)).sent;
     }
     return json({ ok: true, sent });
   } catch (e) {

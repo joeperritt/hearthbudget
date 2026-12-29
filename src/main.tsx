@@ -4,6 +4,7 @@ import "./index.css";
 import { registerSW } from "./lib/registerSW";
 import { watchForNewBuild } from "./lib/appUpdate";
 import { captureReminderLink } from "./lib/reminderLink";
+import { captureBriefLink } from "./lib/briefLink";
 import { supabase } from "./integrations/supabase/client";
 import { installPreviewGuard } from "./lib/previewGuard";
 
@@ -20,6 +21,7 @@ window.addEventListener('vite:preloadError', (event) => {
 window.addEventListener('load', () => { setTimeout(() => { try { sessionStorage.removeItem('perritt-reloaded-for-update'); } catch { /* ignore */ } }, 10_000); });
 
 captureReminderLink();
+captureBriefLink();
 installPreviewGuard(supabase);
 createRoot(document.getElementById("root")!).render(<App />);
 registerSW();

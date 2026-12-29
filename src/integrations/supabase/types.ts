@@ -309,6 +309,72 @@ export type Database = {
         }
         Relationships: []
       }
+      claude_connections: {
+        Row: {
+          created_at: string
+          enabled: boolean
+          household_id: string
+          last_used_at: string | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          enabled?: boolean
+          household_id: string
+          last_used_at?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          enabled?: boolean
+          household_id?: string
+          last_used_at?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "claude_connections_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      claude_tool_calls: {
+        Row: {
+          created_at: string
+          id: string
+          tool_name: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          tool_name: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          tool_name?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "claude_tool_calls_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "claude_connections"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       email_send_log: {
         Row: {
           created_at: string
@@ -839,6 +905,7 @@ export type Database = {
           notes: string | null
           recurrence: Json | null
           series_id: string | null
+          source: string | null
           spawned_from: string | null
           text: string
           user_id: string | null
@@ -858,6 +925,7 @@ export type Database = {
           notes?: string | null
           recurrence?: Json | null
           series_id?: string | null
+          source?: string | null
           spawned_from?: string | null
           text: string
           user_id?: string | null
@@ -876,6 +944,7 @@ export type Database = {
           notes?: string | null
           recurrence?: Json | null
           series_id?: string | null
+          source?: string | null
           spawned_from?: string | null
           text?: string
           user_id?: string | null
@@ -1264,6 +1333,48 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      morning_briefs: {
+        Row: {
+          body: string
+          brief_date: string
+          created_at: string
+          household_id: string
+          id: string
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          brief_date: string
+          created_at?: string
+          household_id: string
+          id?: string
+          title: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          body?: string
+          brief_date?: string
+          created_at?: string
+          household_id?: string
+          id?: string
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "morning_briefs_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       notification_prefs: {
         Row: {
@@ -2119,6 +2230,7 @@ export type Database = {
         Args: { _amount: number; _effective: string; _id: string }
         Returns: string
       }
+      claude_begin_call: { Args: { _tool: string }; Returns: boolean }
       compute_remind_at: {
         Args: { _due_date: string; _due_time: string; _rule: Json }
         Returns: string

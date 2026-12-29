@@ -1,4 +1,4 @@
-import { LogOut, Building2, ShieldCheck, ChevronRight, CalendarDays, BarChart3, CalendarClock, Bell, Mountain, Eye } from 'lucide-react';
+import { LogOut, Building2, ShieldCheck, ChevronRight, CalendarDays, BarChart3, CalendarClock, Bell, Mountain, Eye, Sparkles } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 
 export type ProfileTabSelection =
@@ -8,6 +8,7 @@ export type ProfileTabSelection =
   | 'trends'
   | 'calendars'
   | 'notifications'
+  | 'claude'
   | '2717';
 
 interface ProfileTabProps {
@@ -16,7 +17,7 @@ interface ProfileTabProps {
 }
 
 export function ProfileTab({ onSelect }: ProfileTabProps) {
-  const { signOut, profile, previewTarget, startPreview } = useAuth();
+  const { signOut, profile, previewTarget, startPreview, isAdmin } = useAuth();
   return (
     <div className="max-w-lg mx-auto pb-12">
       <div className="px-6 pt-12 safe-top">
@@ -80,6 +81,16 @@ export function ProfileTab({ onSelect }: ProfileTabProps) {
           subtitle="Month over month spending comparison"
           onClick={() => onSelect('trends')}
         />
+
+        {isAdmin && (
+          <Tile
+            accent="neutral"
+            icon={Sparkles}
+            title="Claude connection"
+            subtitle="Let Claude read your progress and post your brief"
+            onClick={() => onSelect('claude')}
+          />
+        )}
 
         {previewTarget && (
           <Tile

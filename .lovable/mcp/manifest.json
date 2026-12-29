@@ -1,0 +1,217 @@
+{
+  "version": 1,
+  "sdk_version": "3.8.0",
+  "path": "/functions/v1/mcp",
+  "auth": {
+    "type": "oauth",
+    "issuer": "https://ttwaapmtayrmwgerzqro.supabase.co/auth/v1",
+    "accepted_audiences": [
+      "authenticated"
+    ]
+  },
+  "mcp": {
+    "server": {
+      "name": "keeper-budget",
+      "version": "0.1.0",
+      "title": "Keeper Budget"
+    },
+    "tools": [
+      {
+        "name": "get_overview",
+        "title": "Today's overview",
+        "description": "One compact summary for today (Eastern time): goal progress this week and month, 2717 goals with status, Budget home numbers, to dos (overdue, today, next 7 days) and the calendar for today plus the next 7 days.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "get_goals",
+        "title": "Goals",
+        "description": "Daily and monthly goals with counts against their targets for the week and month of a date (default today, Eastern), handwritten note names for the month, and 2717 goals with status.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "date": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "Any day in the week or month to report, YYYY-MM-DD. Defaults to today."
+            }
+          },
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "get_budget",
+        "title": "Budget summary",
+        "description": "Budget home numbers for the current budget month: each bucket group (Joe, Household, Misc Giving) with category names and amounts left or over, Fixed left to pay, and the count of unassigned transactions. Summaries only; no accounts, balances or transactions.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "get_todos",
+        "title": "To dos",
+        "description": "Joe's and Family open to dos: overdue, due today and upcoming within a date range (default today through the next 7 days), with times, notes and whether Claude added them.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "First due date to include, YYYY-MM-DD. Defaults to today."
+            },
+            "to": {
+              "$ref": "#/properties/from",
+              "description": "Last due date to include, YYYY-MM-DD. Defaults to 7 days from today."
+            }
+          },
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "get_calendar",
+        "title": "Calendar",
+        "description": "Events on Joe's and shared calendars, including the view-only work calendar, for a date range (default today through the next 7 days). Titles and times only, in Eastern time.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "First day, YYYY-MM-DD. Defaults to today."
+            },
+            "to": {
+              "$ref": "#/properties/from",
+              "description": "Last day, YYYY-MM-DD. Defaults to 7 days from today."
+            }
+          },
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "post_brief",
+        "title": "Post morning brief",
+        "description": "Save Joe's morning brief for a date. Plain text or simple markdown, up to 4,000 characters. One per day: posting again for the same date replaces it. Post before 6:00 AM Eastern for it to be used in the morning notification.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "date": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "The day the brief is for, YYYY-MM-DD (Eastern)."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "Short headline, shown as the notification title."
+            },
+            "body": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000,
+              "description": "The brief. The first line or two appear in the notification."
+            }
+          },
+          "required": [
+            "date",
+            "title",
+            "body"
+          ],
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "add_reminder",
+        "title": "Add reminder",
+        "description": "Create a to do owned by Joe, tagged as from Claude. When a time is given, Joe gets a push reminder at that time. The same text on the same date is never added twice.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300,
+              "description": "What to do."
+            },
+            "due_date": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "description": "Due date, YYYY-MM-DD (Eastern). Today or later."
+            },
+            "due_time": {
+              "type": "string",
+              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+              "description": "Due time, HH:MM in 24-hour Eastern time. Turns the reminder on."
+            },
+            "notes": {
+              "type": "string",
+              "maxLength": 2000,
+              "description": "Optional notes."
+            }
+          },
+          "required": [
+            "text",
+            "due_date"
+          ],
+          "additionalProperties": false,
+          "$schema": "http://json-schema.org/draft-07/schema#"
+        },
+        "outputSchema": null
+      }
+    ]
+  }
+}

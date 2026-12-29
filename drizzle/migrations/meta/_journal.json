@@ -176,6 +176,13 @@
       "when": 1798556226457,
       "tag": "0024_habit_note_entries",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798557924489,
+      "tag": "0025_claude_connection_and_morning_briefs",
+      "breakpoints": true
     }
   ]
 }

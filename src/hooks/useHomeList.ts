@@ -21,6 +21,8 @@ export interface HomeListItem {
   notes: string | null;
   recurrence: Recurrence | null;
   series_id: string | null;
+  /** 'claude' when the Claude connection added it. */
+  source?: string | null;
 }
 
 export type HomeListPatch = Partial<Pick<HomeListItem, 'text' | 'user_id' | 'due_date' | 'due_time' | 'notes' | 'completed' | 'recurrence'>>;
@@ -38,7 +40,7 @@ export function useHomeList(listType: HomeListType) {
     if (!householdId) return;
     const { data, error } = await supabase
       .from('home_list_items')
-      .select('id, text, completed, created_at, completed_at, user_id, due_date, due_time, notes, recurrence, series_id')
+      .select('id, text, completed, created_at, completed_at, user_id, due_date, due_time, notes, recurrence, series_id, source')
       .eq('household_id', householdId)
       .eq('list_type', listType)
       .order('created_at', { ascending: false });

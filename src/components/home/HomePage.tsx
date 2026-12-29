@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { HomeDataProvider, useHomeData } from './HomeDataContext';
 import { readSnapshot, useRefreshing, writeSnapshot } from '@/lib/snapshot';
 import { loadLayoutPref } from '@/lib/layoutPrefs';
+import { MorningBriefCard } from './MorningBriefCard';
 
 export type HomeCardId = 'calendar' | 'todo' | 'goals';
 
@@ -115,6 +116,7 @@ function HomePageInner({ onOpenCalendarSettings, unassignedCount, onOpenUnassign
           </Button>
         </div>
       </div>
+      <div className="px-6 mt-3 empty:hidden"><MorningBriefCard /></div>
       <div className="px-6 mt-3 lg:hidden">
         <div role="tablist" aria-label="Home widget" className="grid grid-cols-3 gap-1 rounded-full bg-muted p-1">
           {cards.map(id => (

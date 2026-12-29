@@ -34,6 +34,7 @@ export function ListRow({ item, onToggle, onDelete, onEdit, dot, meta, repeat, b
           <span>{item.text}</span>
           {repeat && <Repeat aria-label="Repeats" className="h-3 w-3 shrink-0 self-center text-muted-foreground" />}
           {bell && <Bell aria-label="Reminder set" className="h-3 w-3 shrink-0 self-center text-muted-foreground" />}
+          {item.source === 'claude' && <span className="shrink-0 self-center rounded-full border border-border px-1.5 text-[10px] leading-4 text-muted-foreground">from Claude</span>}
         </span>
         {meta && <span className="block text-[11px] text-muted-foreground">{meta}</span>}
       </button>
