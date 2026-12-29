@@ -1,34 +1,17 @@
-import { ReactNode, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { Check, ChevronRight, ExternalLink, Sun } from 'lucide-react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { useAuth } from '@/hooks/useAuth';
 import { useMorningBriefs } from '@/hooks/useMorningBriefs';
 import { useDailyGoals } from '@/hooks/useDailyGoals';
-import { HomeListItem, useHomeList } from '@/hooks/useHomeList';
-import { addDays, nyToday } from '@/lib/habits';
+import { nyToday } from '@/lib/habits';
 import { MorningBrief, fmtPosted, focusDoneAt, focusDoneCount, safeUrl } from '@/lib/brief';
 import { CheckTarget, buildCheckChips } from '@/lib/todayCheck';
+import { TodayCard } from './TodayCard';
+import { TodaySchedule } from './TodaySchedule';
+import { TodayTodos } from './TodayTodos';
 
 const fmtDay = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
-const fmtShort = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
-function fmtTime(t: string | null) {
-  if (!t) return '';
-  const [h, m] = t.split(':').map(Number);
-  return `${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''}${h >= 12 ? 'pm' : 'am'}`;
-}
-
-function Card({ label, aside, children, className = '' }: { label: string; aside?: ReactNode; children: ReactNode; className?: string }) {
-  return (
-    <section aria-label={label} className={`bg-card rounded-2xl shadow-sm border border-border/60 p-4 lg:p-5 ${className}`}>
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">{label}</h2>
-        {aside && <span className="text-xs text-muted-foreground">{aside}</span>}
-      </div>
-      <div className="mt-3">{children}</div>
-    </section>
-  );
-}
 
 function Tick({ on, onClick, label }: { on: boolean; onClick?: () => void; label: string }) {
   const cls = `mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${on ? 'bg-accent border-accent text-accent-foreground' : 'border-muted-foreground/40'}`;
@@ -97,118 +80,106 @@ export interface TodayPageProps {
   overBuckets: { name: string; remaining: number }[] | null;
   onOpen: (target: CheckTarget) => void;
   today?: string;
+  /** Optional clock for deterministic checks; the screen normally uses the real time. */
+  now?: Date;
 }
 
-/** Joe's Today tab: the day's brief from Claude, plus a live check of the app and his to dos from Claude. */
-export function TodayPage({ unassignedCount, overBuckets, onOpen, today = nyToday() }: TodayPageProps) {
-  const { user } = useAuth();
-  const { briefs, loading, toggleFocus } = useMorningBriefs();
+/** Joe's Today tab: brief, schedule, due to dos, news and a compact live app check. */
+export function TodayPage({ unassignedCount, overBuckets, onOpen, today = nyToday(), now }: TodayPageProps) {
+  const { briefs, toggleFocus } = useMorningBriefs();
   const { habits, logs } = useDailyGoals();
-  const todo = useHomeList('todo');
   const [pastDay, setPastDay] = useState<MorningBrief | null>(null);
 
   const brief = briefs.find(b => b.brief_date === today);
   const past = briefs.filter(b => b.brief_date < today);
   const chips = useMemo(
-    () => buildCheckChips({ habits, logs, today, userId: user?.id, overBuckets, unassigned: unassignedCount, todos: todo.items }),
-    [habits, logs, today, user?.id, overBuckets, unassignedCount, todo.items],
+    () => buildCheckChips({ habits, logs, today, overBuckets, unassigned: unassignedCount }),
+    [habits, logs, today, overBuckets, unassignedCount],
   );
-  // Open to dos Claude added, plus any checked off today so a tap doesn't make the row vanish.
-  const fromClaude = useMemo(() => todo.items
-    .filter(i => i.source === 'claude' && i.user_id === user?.id && (!i.completed || (i.completed_at && nyToday(new Date(i.completed_at)) === today)))
-    .sort((a, b) => Number(a.completed) - Number(b.completed) || ((a.due_date ?? '9') + (a.due_time ?? '99')).localeCompare((b.due_date ?? '9') + (b.due_time ?? '99'))),
-    [todo.items, user?.id, today]);
-  const dueLabel = (i: HomeListItem) => {
-    if (!i.due_date) return 'No date';
-    const day = i.due_date === today ? 'Today' : i.due_date === addDays(today, 1) ? 'Tomorrow' : fmtShort(i.due_date);
-    return [day, fmtTime(i.due_time)].filter(Boolean).join(' · ');
-  };
+  const goalChip = chips.find(c => c.target === 'goals');
+  const goalSuffix = goalChip?.label.match(/ \+\d+$/)?.[0] ?? '';
+  const goalText = goalChip && goalSuffix ? goalChip.label.slice(0, -goalSuffix.length) : goalChip?.label;
+  const otherChips = chips.filter(c => c.target !== 'goals');
   const posted = brief ? fmtPosted(brief.posted_at) : null;
   const doneCount = brief ? focusDoneCount(brief) : 0;
 
   return (
-    <div className="max-w-lg lg:max-w-none mx-auto px-6 pt-6 safe-top pb-16 lg:pb-0">
+    <div className="max-w-lg lg:max-w-3xl mx-auto px-6 pt-6 safe-top pb-16 lg:pb-0">
       <header>
         <p className="text-xs text-muted-foreground">{fmtDay(today)}</p>
         <h1 className="mt-1 font-display text-2xl lg:text-3xl font-semibold text-foreground break-words">{brief?.title || 'Today'}</h1>
         {posted && <p className="mt-1 text-xs text-muted-foreground">Updated {posted}</p>}
-        {brief?.summary && <p className="mt-2 text-[15px] leading-relaxed text-foreground/90 break-words lg:max-w-3xl">{brief.summary}</p>}
+        {brief?.summary && <p className="mt-2 text-[15px] leading-relaxed text-foreground/90 break-words">{brief.summary}</p>}
       </header>
 
-      <div className="mt-4 flex flex-col gap-4 lg:flex-row lg:items-start">
-        <div className="contents lg:flex lg:flex-1 lg:min-w-0 lg:flex-col lg:gap-4">
-          {!brief && (
-            <section aria-label="No brief yet" className="order-1 lg:order-none bg-card rounded-2xl shadow-sm border border-border/60 p-5 flex items-center gap-3">
-              <Sun size={20} className="text-accent shrink-0" />
-              <p className="text-sm text-muted-foreground">{loading ? 'Loading your brief…' : 'Your brief usually arrives around 5:30 AM.'}</p>
-            </section>
-          )}
-          {brief && brief.focus.length > 0 && (
-            <Card label="Focus" aside={`${doneCount} of ${brief.focus.length} done`} className="order-1 lg:order-none">
-              <FocusList brief={brief} onToggle={(title, done) => toggleFocus(today, title, done)} />
-            </Card>
-          )}
-          {brief && brief.body && (
-            <Card label="Brief" className="order-1 lg:order-none"><BriefBody text={brief.body} /></Card>
-          )}
-          <Card label="Perritt check" className="order-3 lg:order-none">
-            {chips.length === 0 ? (
-              <p className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"><Check size={14} className="text-success" /> All caught up</p>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {chips.map(c => (
-                  <button key={c.key} onClick={() => onOpen(c.target)} data-testid={`check-${c.key}`}
-                    className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-3 py-1.5 text-[13px] text-foreground active:scale-95 transition-transform hover:bg-muted/50">
-                    {c.label}<ChevronRight size={13} className="text-muted-foreground" aria-hidden="true" />
-                  </button>
-                ))}
-              </div>
-            )}
-          </Card>
-          <Card label="From Claude" className="order-4 lg:order-none">
-            {fromClaude.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Nothing open from Claude.</p>
-            ) : (
-              <ul className="space-y-3">
-                {fromClaude.map(i => (
-                  <li key={i.id} className="flex items-start gap-3">
-                    <Tick on={i.completed} label={i.completed ? `Uncheck ${i.text}` : `Check off ${i.text}`} onClick={() => todo.toggle(i)} />
-                    <span className="min-w-0 flex-1">
-                      <span className={`block text-[15px] leading-snug break-words ${i.completed ? 'line-through text-muted-foreground/70' : 'text-foreground'}`}>{i.text}</span>
-                      <span className={`block text-[13px] ${!i.completed && i.due_date && i.due_date < today ? 'text-destructive' : 'text-muted-foreground'}`}>{dueLabel(i)}</span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-        </div>
+      <div className="mt-4 flex flex-col gap-4">
+        {!brief && (
+          <section aria-label="No brief yet" className="bg-card rounded-2xl shadow-sm border border-border/60 p-5 flex items-center gap-3">
+            <Sun size={20} className="text-accent shrink-0" />
+            <p className="text-sm text-muted-foreground">Your brief usually arrives around 5:30 AM.</p>
+          </section>
+        )}
+        {brief && brief.focus.length > 0 && (
+          <TodayCard label="Focus" aside={`${doneCount} of ${brief.focus.length} done`}>
+            <FocusList brief={brief} onToggle={(title, done) => toggleFocus(today, title, done)} />
+          </TodayCard>
+        )}
+        {brief && brief.body && (
+          <TodayCard label="Brief"><BriefBody text={brief.body} /></TodayCard>
+        )}
 
-        {(brief?.news.length || past.length > 0) ? (
-          <div className="contents lg:flex lg:flex-1 lg:min-w-0 lg:flex-col lg:gap-4">
-            {brief && brief.news.length > 0 && (
-              <Card label="News" className="order-2 lg:order-none"><NewsList brief={brief} /></Card>
-            )}
-            {past.length > 0 && (
-              <Card label="Past days" className="order-5 lg:order-none">
-                <ul className="divide-y divide-border/70">
-                  {past.map(b => (
-                    <li key={b.id}>
-                      <button onClick={() => setPastDay(b)} className="w-full flex items-center gap-3 py-2.5 text-left">
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-[11px] text-muted-foreground">{fmtDay(b.brief_date)}</span>
-                          <span className="block text-sm font-medium text-foreground break-words">{b.title}</span>
-                        </span>
-                        {b.focus.length > 0 && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{focusDoneCount(b)}/{b.focus.length} done</span>}
-                        <ChevronRight size={16} className="shrink-0 text-muted-foreground" />
-                      </button>
-                    </li>
+        <TodaySchedule today={today} now={now} />
+        <TodayTodos today={today} />
+
+        {brief && brief.news.length > 0 && (
+          <TodayCard label="News"><NewsList brief={brief} /></TodayCard>
+        )}
+
+        <TodayCard label="Perritt check">
+          {chips.length === 0 ? (
+            <p className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"><Check size={14} className="text-success" /> All caught up</p>
+          ) : (
+            <div className="space-y-2">
+              {goalChip && (
+                <button aria-label={goalChip.label} onClick={() => onOpen(goalChip.target)} data-testid={`check-${goalChip.key}`}
+                  className="flex w-full items-center gap-2 rounded-full border border-border bg-background px-3 py-1.5 text-[13px] text-foreground active:scale-[0.99] transition-transform hover:bg-muted/50">
+                  <span className="min-w-0 flex-1 truncate text-left">{goalText}</span>
+                  {goalSuffix && <span className="shrink-0 text-muted-foreground">{goalSuffix.trim()}</span>}
+                  <ChevronRight size={13} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+                </button>
+              )}
+              {otherChips.length > 0 && (
+                <div className="flex flex-nowrap gap-2">
+                  {otherChips.map(c => (
+                    <button key={c.key} onClick={() => onOpen(c.target)} data-testid={`check-${c.key}`}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-background px-3 py-1.5 text-[13px] text-foreground active:scale-95 transition-transform hover:bg-muted/50">
+                      {c.label}<ChevronRight size={13} className="text-muted-foreground" aria-hidden="true" />
+                    </button>
                   ))}
-                </ul>
-              </Card>
-            )}
-          </div>
-        ) : null}
+                </div>
+              )}
+            </div>
+          )}
+        </TodayCard>
+
+        {past.length > 0 && (
+          <TodayCard label="Past days">
+            <ul className="divide-y divide-border/70">
+              {past.map(b => (
+                <li key={b.id}>
+                  <button onClick={() => setPastDay(b)} className="w-full flex items-center gap-3 py-2.5 text-left">
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[11px] text-muted-foreground">{fmtDay(b.brief_date)}</span>
+                      <span className="block text-sm font-medium text-foreground break-words">{b.title}</span>
+                    </span>
+                    {b.focus.length > 0 && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{focusDoneCount(b)}/{b.focus.length} done</span>}
+                    <ChevronRight size={16} className="shrink-0 text-muted-foreground" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </TodayCard>
+        )}
       </div>
 
       <Sheet open={!!pastDay} onOpenChange={o => { if (!o) setPastDay(null); }}>

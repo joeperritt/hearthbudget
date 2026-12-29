@@ -38,7 +38,10 @@ import { BottomNav } from '@/components/keeper/BottomNav';
 import { SideNav } from '@/components/keeper/SideNav';
 import { TodayLine } from '@/components/today/TodayLine';
 import { TodayPage } from '@/components/today/TodayPage';
-import { buildCheckChips, expectedByNow, goalsBehind, showsToday } from '@/lib/todayCheck';
+import { buildCheckChips, expectedByNow, goalsBehind, goalsChipLabel, showsToday } from '@/lib/todayCheck';
+
+vi.mock('@/components/today/TodaySchedule', () => ({ TodaySchedule: () => <section aria-label="Schedule">Schedule</section> }));
+vi.mock('@/components/today/TodayTodos', () => ({ TodayTodos: () => <section aria-label="To do">To do</section> }));
 
 const TODAY = '2026-12-29'; // a Tuesday
 const structured = {
@@ -52,7 +55,6 @@ const structured = {
 };
 const monday = { id: 'b2', brief_date: '2026-12-28', title: 'Monday plan', body: '', summary: null, posted_at: null, focus: [{ title: 'Send invoices' }, { title: 'Gym' }], news: [{ headline: 'Monday story', why: 'Why', source: 'AP', url: 'https://apnews.com/x' }], focus_done: { 'send invoices': '2026-12-28T15:00:00Z' } };
 const sunday = { id: 'b1', brief_date: '2026-12-27', title: 'Sunday brief', body: 'Hydrate is **2/5**' };
-const todo = (o: Record<string, unknown>) => ({ id: 't', text: 'x', completed: false, created_at: '', completed_at: null, user_id: 'joe', due_date: null, due_time: null, notes: null, recurrence: null, series_id: null, source: null, ...o });
 const page = (p: Partial<Parameters<typeof TodayPage>[0]> = {}) => render(<TodayPage today={TODAY} unassignedCount={0} overBuckets={[]} onOpen={() => {}} {...p} />);
 
 beforeEach(() => { auth.value = JOE; db.tables = {}; db.rpc = []; db.updates = []; });
@@ -148,33 +150,20 @@ describe('the Today screen', () => {
     expect(within(sheet).queryByRole('checkbox')).toBeNull();
     expect(db.rpc).toEqual([]);
   });
-  it('with no brief yet shows the empty note, and still the Perritt check and From Claude', async () => {
+  it('with no brief yet shows the empty note and still Schedule, To do and Perritt check', async () => {
     db.tables.morning_briefs = [monday];
-    db.tables.home_list_items = [
-      todo({ id: 'c1', text: 'Oil change', source: 'claude', due_date: '2026-12-30', due_time: '09:00:00' }),
-      todo({ id: 'c2', text: 'Done long ago', source: 'claude', completed: true, completed_at: '2026-12-20T15:00:00Z' }),
-      todo({ id: 'c3', text: 'Katie from Claude', source: 'claude', user_id: 'katie' }),
-      todo({ id: 'n1', text: 'Normal to do', due_date: TODAY }),
-    ];
     const onOpen = vi.fn();
     page({ unassignedCount: 4, onOpen });
     expect(await screen.findByText('Your brief usually arrives around 5:30 AM.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Today' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Schedule' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'To do' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'From Claude' })).toBeNull();
     const check = screen.getByRole('region', { name: 'Perritt check' });
     fireEvent.click(await within(check).findByRole('button', { name: /4 to assign/ }));
     expect(onOpen).toHaveBeenCalledWith('unassigned');
-    fireEvent.click(await within(check).findByRole('button', { name: /1 to do due today/ }));
-    expect(onOpen).toHaveBeenCalledWith('todos');
-
-    const claude = screen.getByRole('region', { name: 'From Claude' });
-    expect(await within(claude).findByText('Oil change')).toBeInTheDocument();
-    expect(within(claude).getByText('Tomorrow · 9am')).toBeInTheDocument();
-    expect(within(claude).queryByText('Done long ago')).toBeNull();
-    expect(within(claude).queryByText('Katie from Claude')).toBeNull();
-    expect(within(claude).queryByText('Normal to do')).toBeNull();
-    // It checks off like any to do.
-    fireEvent.click(within(claude).getByRole('checkbox', { name: 'Check off Oil change' }));
-    await waitFor(() => expect(db.updates[0]).toEqual(['home_list_items', 'c1', expect.objectContaining({ completed: true })]));
+    expect(within(check).queryByRole('button', { name: /due today/ })).toBeNull();
+    expect(within(check).queryByRole('button', { name: /overdue/ })).toBeNull();
   });
 });
 
@@ -191,7 +180,7 @@ describe('Perritt check chips', () => {
     expect(expectedByNow(habit({ period: 'month', target: 1 }), '2026-12-10')).toBe(0);
     expect(expectedByNow(habit({ period: 'month', target: 1 }), '2026-12-20')).toBe(1); // past the middle of the month
   });
-  it('flags only goals behind pace, with their count', () => {
+  it('combines all behind-pace goals into one chip', () => {
     const habits = [
       habit({ id: 'hydrate', name: 'Hydrate' }),
       habit({ id: 'workout', name: 'Workouts', target: 3 }),
@@ -200,32 +189,23 @@ describe('Perritt check chips', () => {
     ];
     const all = [...logs('hydrate', '2026-12-14'), ...logs('workout', '2026-12-13', '2026-12-15')];
     expect(goalsBehind(habits, all, THU).map(g => g.habit.name)).toEqual(['Hydrate', 'Handwritten note']);
-    const chips = buildCheckChips({ habits, logs: all, today: THU, userId: 'joe', overBuckets: [], unassigned: 0, todos: [] });
-    expect(chips).toEqual([
-      { key: 'goal:hydrate', target: 'goals', label: 'Hydrate 1/5 this week' },
-      { key: 'goal:note', target: 'goals', label: 'Handwritten note 0/1 this month' },
+    expect(buildCheckChips({ habits, logs: all, today: THU, overBuckets: [], unassigned: 0 })).toEqual([
+      { key: 'goals', target: 'goals', label: 'Goals behind: Hydrate, Handwritten note' },
     ]);
   });
-  it('adds buckets over budget, the unassigned count and to dos overdue or due today, each linking to its screen', () => {
-    const todos = [
-      { completed: false, due_date: '2026-12-27', user_id: 'joe' }, { completed: false, due_date: '2026-12-20', user_id: null },
-      { completed: false, due_date: TODAY, user_id: 'joe' },
-      { completed: true, due_date: '2026-12-01', user_id: 'joe' },   // done
-      { completed: false, due_date: TODAY, user_id: 'katie' },       // Katie's own: never counted
-      { completed: false, due_date: '2027-01-05', user_id: 'joe' },  // later
-      { completed: false, due_date: null, user_id: 'joe' },          // no date
-    ];
-    const base = { habits: [], logs: [], today: TODAY, userId: 'joe', todos };
+  it('truncates a long goals list with a remaining-count suffix', () => {
+    expect(goalsChipLabel(['Quiet time', 'Family prayer', 'Workouts', 'Note for Katie'], 48)).toBe('Goals behind: Quiet time, Family prayer +2');
+  });
+  it('keeps only the over-budget and unassigned chips after the goals chip', () => {
+    const base = { habits: [], logs: [], today: TODAY };
     expect(buildCheckChips({ ...base, overBuckets: [{ name: 'Gifts', remaining: -2021.4 }, { name: 'Dining', remaining: -12 }], unassigned: 4 })).toEqual([
-      { key: 'buckets', target: 'budget', label: '2 buckets over budget' },
+      { key: 'buckets', target: 'budget', label: '2 over budget' },
       { key: 'unassigned', target: 'unassigned', label: '4 to assign' },
-      { key: 'overdue', target: 'todos', label: '2 to dos overdue' },
-      { key: 'due-today', target: 'todos', label: '1 to do due today' },
     ]);
-    expect(buildCheckChips({ ...base, todos: [], overBuckets: [{ name: 'Gifts', remaining: -2021.4 }], unassigned: 0 })).toEqual([
-      { key: 'buckets', target: 'budget', label: 'Gifts over by $2,021' },
+    expect(buildCheckChips({ ...base, overBuckets: [{ name: 'Gifts', remaining: -2021.4 }], unassigned: 0 })).toEqual([
+      { key: 'buckets', target: 'budget', label: '1 over budget' },
     ]);
     // Nothing to flag, and a budget that is still loading adds no chip.
-    expect(buildCheckChips({ ...base, todos: [], overBuckets: null, unassigned: 0 })).toEqual([]);
+    expect(buildCheckChips({ ...base, overBuckets: null, unassigned: 0 })).toEqual([]);
   });
 });

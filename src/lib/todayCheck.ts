@@ -32,28 +32,31 @@ export function goalsBehind(habits: HabitDef[], logs: HabitLog[], today: string)
   }).filter(g => g.done < g.expected && g.done < Number(g.habit.target));
 }
 
-const dollars = (n: number) => `$${Math.round(Math.abs(n)).toLocaleString('en-US')}`;
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** One short goals chip, keeping as many whole names as fit and summarising the rest as +N. */
+export function goalsChipLabel(names: string[], maxChars = 56) {
+  const prefix = 'Goals behind: ';
+  let included = 0;
+  for (let i = 0; i < names.length; i++) {
+    const remaining = names.length - i - 1;
+    const candidate = `${prefix}${names.slice(0, i + 1).join(', ')}${remaining ? ` +${remaining}` : ''}`;
+    if (candidate.length <= maxChars || i === 0) included = i + 1;
+    else break;
+  }
+  const remaining = names.length - included;
+  return `${prefix}${names.slice(0, included).join(', ')}${remaining ? ` +${remaining}` : ''}`;
+}
 
 export function buildCheckChips(o: {
-  habits: HabitDef[]; logs: HabitLog[]; today: string; userId: string | null | undefined;
+  habits: HabitDef[]; logs: HabitLog[]; today: string;
   /** Buckets with less than $0 left; null while the budget is still loading. */
   overBuckets: { name: string; remaining: number }[] | null;
   unassigned: number;
-  todos: { completed: boolean; due_date: string | null; user_id: string | null }[];
 }): CheckChip[] {
-  const chips: CheckChip[] = goalsBehind(o.habits, o.logs, o.today).map(g => ({
-    key: `goal:${g.habit.id}`, target: 'goals', label: `${g.habit.name} ${g.done}/${g.habit.target} this ${g.habit.period}`,
-  }));
+  const chips: CheckChip[] = [];
+  const behind = goalsBehind(o.habits, o.logs, o.today);
+  if (behind.length) chips.push({ key: 'goals', target: 'goals', label: goalsChipLabel(behind.map(g => g.habit.name)) });
   const over = o.overBuckets ?? [];
-  if (over.length === 1) chips.push({ key: 'buckets', target: 'budget', label: `${over[0].name} over by ${dollars(over[0].remaining)}` });
-  else if (over.length > 1) chips.push({ key: 'buckets', target: 'budget', label: `${over.length} buckets over budget` });
+  if (over.length > 0) chips.push({ key: 'buckets', target: 'budget', label: `${over.length} over budget` });
   if (o.unassigned > 0) chips.push({ key: 'unassigned', target: 'unassigned', label: `${o.unassigned} to assign` });
-  // The signed-in person's own and Family to dos; never the other person's.
-  const mine = o.todos.filter(t => !t.completed && t.due_date && (t.user_id === null || t.user_id === o.userId));
-  const overdue = mine.filter(t => t.due_date! < o.today).length;
-  const dueToday = mine.filter(t => t.due_date === o.today).length;
-  if (overdue) chips.push({ key: 'overdue', target: 'todos', label: plural(overdue, 'to do overdue', 'to dos overdue') });
-  if (dueToday) chips.push({ key: 'due-today', target: 'todos', label: plural(dueToday, 'to do due today', 'to dos due today') });
   return chips;
 }
