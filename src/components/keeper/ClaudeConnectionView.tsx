@@ -12,7 +12,7 @@ export const claudeConnectorUrl = () => `https://${import.meta.env.VITE_SUPABASE
 
 const TOOL_LABELS: Record<string, string> = {
   get_overview: "Read today's overview", get_goals: 'Read goals', get_budget: 'Read budget summary', get_todos: 'Read to dos',
-  get_calendar: 'Read calendar', get_focus_history: 'Read focus history', post_brief: 'Posted a morning brief', add_reminder: 'Added a reminder',
+  get_calendar: 'Read calendar', get_focus_history: 'Read focus history', get_recent_briefs: 'Read recent briefs', post_brief: 'Posted a morning brief', add_reminder: 'Added a reminder',
 };
 const when = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
 

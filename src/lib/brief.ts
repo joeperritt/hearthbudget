@@ -1,6 +1,6 @@
 /** The morning brief's shape, shared by the Today screen and the Claude connection. */
 export interface FocusItem { title: string; note?: string }
-export interface NewsItem { headline: string; why: string; source: string; url: string }
+export interface NewsItem { headline: string; why: string; source: string; url: string; category?: string }
 export interface MorningBrief {
   id: string; brief_date: string; title: string; body: string; summary: string | null;
   focus: FocusItem[]; news: NewsItem[];
@@ -28,7 +28,7 @@ export function normalizeBrief(row: Record<string, unknown>): MorningBrief {
     .map(f => ({ title: str((f as Record<string, unknown>)?.title), note: str((f as Record<string, unknown>)?.note) }))
     .filter(f => f.title).map(f => (f.note ? f : { title: f.title }));
   const news = (Array.isArray(row.news) ? row.news : [])
-    .map(n => { const r = (n ?? {}) as Record<string, unknown>; return { headline: str(r.headline), why: str(r.why), source: str(r.source), url: str(r.url) }; })
+    .map(n => { const r = (n ?? {}) as Record<string, unknown>; const category = str(r.category); const item = { headline: str(r.headline), why: str(r.why), source: str(r.source), url: str(r.url) }; return category ? { ...item, category } : item; })
     .filter(n => n.headline);
   const done: Record<string, string> = {};
   if (row.focus_done && typeof row.focus_done === 'object' && !Array.isArray(row.focus_done))
@@ -42,6 +42,23 @@ export function normalizeBrief(row: Record<string, unknown>): MorningBrief {
 
 export const focusDoneAt = (b: Pick<MorningBrief, 'focus_done'>, title: string) => b.focus_done[focusKey(title)] ?? null;
 export const focusDoneCount = (b: Pick<MorningBrief, 'focus' | 'focus_done'>) => b.focus.filter(f => focusDoneAt(b, f.title)).length;
+
+/** A brief with focus or news is laid out from those; its long text then sits behind "Full brief". */
+export const isStructured = (b: Pick<MorningBrief, 'focus' | 'news'>) => b.focus.length > 0 || b.news.length > 0;
+
+/** News with each category's items kept together, categories in the order they first arrive. */
+export function groupNews<T extends { category?: string }>(news: T[]): T[] {
+  const groups = new Map<string, T[]>();
+  for (const n of news) {
+    const key = (n.category ?? '').trim().toLowerCase();
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push(n);
+  }
+  return [...groups.values()].flat();
+}
+
+/** How many news items show before "More news". */
+export const NEWS_SHOWN = 4;
 
 /** Home's one-line pointer to the Today tab: "4 focus · 3 news", or the title for a text-only brief. */
 export function todayLine(b: Pick<MorningBrief, 'focus' | 'news' | 'title'>) {

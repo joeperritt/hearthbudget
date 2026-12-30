@@ -5,7 +5,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { useMorningBriefs } from '@/hooks/useMorningBriefs';
 import { useDailyGoals } from '@/hooks/useDailyGoals';
 import { nyToday } from '@/lib/habits';
-import { MorningBrief, fmtPosted, focusDoneAt, focusDoneCount, safeUrl } from '@/lib/brief';
+import { MorningBrief, NEWS_SHOWN, fmtPosted, focusDoneAt, focusDoneCount, groupNews, isStructured, safeUrl } from '@/lib/brief';
 import { CheckTarget, buildCheckChips } from '@/lib/todayCheck';
 import { TodayCard } from './TodayCard';
 import { TodaySchedule } from './TodaySchedule';
@@ -40,13 +40,21 @@ function FocusList({ brief, onToggle }: { brief: MorningBrief; onToggle?: (title
   );
 }
 
-function NewsList({ brief }: { brief: MorningBrief }) {
+/** News grouped by category. With `limit`, the rest waits behind "More news (N)" and opens in place. */
+function NewsList({ brief, limit }: { brief: MorningBrief; limit?: number }) {
+  const [open, setOpen] = useState(false);
+  const all = useMemo(() => groupNews(brief.news), [brief.news]);
+  const shown = limit && !open ? all.slice(0, limit) : all;
+  const more = all.length - shown.length;
   return (
+    <>
     <ul className="divide-y divide-border/70">
-      {brief.news.map((n, i) => {
+      {shown.map((n, i) => {
         const href = safeUrl(n.url);
+        const label = n.category && n.category.toLowerCase() !== (shown[i - 1]?.category ?? '').toLowerCase() ? n.category : null;
         const inner = (
           <>
+            {label && <span data-testid="news-category" className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-accent">{label}</span>}
             <span className="block text-[15px] font-medium leading-snug text-foreground break-words">{n.headline}</span>
             {n.why && <span className="mt-0.5 block text-[13px] text-muted-foreground break-words">{n.why}</span>}
             {n.source && (
@@ -63,6 +71,12 @@ function NewsList({ brief }: { brief: MorningBrief }) {
         );
       })}
     </ul>
+    {more > 0 && (
+      <button onClick={() => setOpen(true)} className="mt-3 inline-flex items-center gap-1 rounded-full border border-border bg-background px-3 py-1.5 text-[13px] text-foreground hover:bg-muted/50 active:scale-95 transition-transform">
+        More news ({more})<ChevronRight size={13} className="text-muted-foreground" aria-hidden="true" />
+      </button>
+    )}
+    </>
   );
 }
 
@@ -89,6 +103,7 @@ export function TodayPage({ unassignedCount, overBuckets, onOpen, today = nyToda
   const { briefs, toggleFocus } = useMorningBriefs();
   const { habits, logs } = useDailyGoals();
   const [pastDay, setPastDay] = useState<MorningBrief | null>(null);
+  const [fullOpen, setFullOpen] = useState(false);
 
   const brief = briefs.find(b => b.brief_date === today);
   const past = briefs.filter(b => b.brief_date < today);
@@ -102,6 +117,8 @@ export function TodayPage({ unassignedCount, overBuckets, onOpen, today = nyToda
   const otherChips = chips.filter(c => c.target !== 'goals');
   const posted = brief ? fmtPosted(brief.posted_at) : null;
   const doneCount = brief ? focusDoneCount(brief) : 0;
+  // Focus or news carry the day; the long text then waits behind "Full brief". A text-only brief shows as before.
+  const structured = !!brief && isStructured(brief);
 
   return (
     <div className="max-w-lg lg:max-w-3xl mx-auto px-6 pt-6 safe-top pb-16 lg:pb-0">
@@ -124,7 +141,7 @@ export function TodayPage({ unassignedCount, overBuckets, onOpen, today = nyToda
             <FocusList brief={brief} onToggle={(title, done) => toggleFocus(today, title, done)} />
           </TodayCard>
         )}
-        {brief && brief.body && (
+        {brief && brief.body && !structured && (
           <TodayCard label="Brief"><BriefBody text={brief.body} /></TodayCard>
         )}
 
@@ -132,7 +149,7 @@ export function TodayPage({ unassignedCount, overBuckets, onOpen, today = nyToda
         <TodayTodos today={today} />
 
         {brief && brief.news.length > 0 && (
-          <TodayCard label="News"><NewsList brief={brief} /></TodayCard>
+          <TodayCard label="News"><NewsList key={brief.id} brief={brief} limit={NEWS_SHOWN} /></TodayCard>
         )}
 
         <TodayCard label="Perritt check">
@@ -161,6 +178,12 @@ export function TodayPage({ unassignedCount, overBuckets, onOpen, today = nyToda
             </div>
           )}
         </TodayCard>
+
+        {brief && brief.body && structured && (
+          <button onClick={() => setFullOpen(true)} className="self-start inline-flex items-center gap-1 px-1 text-[13px] text-muted-foreground hover:text-foreground">
+            Full brief<ChevronRight size={13} aria-hidden="true" />
+          </button>
+        )}
 
         {past.length > 0 && (
           <TodayCard label="Past days">
@@ -204,6 +227,20 @@ export function TodayPage({ unassignedCount, overBuckets, onOpen, today = nyToda
                 </div>
               )}
               {pastDay.body && <div className="mt-4"><BriefBody text={pastDay.body} /></div>}
+            </div>
+          )}
+        </SheetContent>
+      </Sheet>
+
+      <Sheet open={fullOpen && !!brief} onOpenChange={setFullOpen}>
+        <SheetContent side="bottom" aria-describedby={undefined} className="max-h-[85dvh] overflow-y-auto rounded-t-2xl">
+          {brief && (
+            <div className="mx-auto max-w-2xl">
+              <SheetHeader>
+                <p className="text-left text-xs text-muted-foreground">Full brief · {fmtDay(brief.brief_date)}</p>
+                <SheetTitle className="font-display text-left break-words">{brief.title}</SheetTitle>
+              </SheetHeader>
+              <div className="mt-3"><BriefBody text={brief.body} /></div>
             </div>
           )}
         </SheetContent>

@@ -10,6 +10,7 @@ afterEach(cleanup);
 describe('Budget screens have no floating buttons', () => {
   it('the assistant button is hidden on Budget screens and kept on Home and More', () => {
     for (const tab of ['dashboard', 'variable', 'transactions', 'budget']) expect(showsAssistant(tab)).toBe(false);
+    expect(showsAssistant('today')).toBe(false); // Today has no floating button either
     for (const tab of ['home', 'profile']) expect(showsAssistant(tab)).toBe(true);
   });
   it('Activity adds a transaction from its header, not from a floating button', () => {

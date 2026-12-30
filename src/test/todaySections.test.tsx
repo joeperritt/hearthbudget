@@ -123,8 +123,15 @@ describe('Today To do', () => {
     expect(within(section).queryByText('Done today')).toBeNull();
     expect(within(section).queryByText('No date')).toBeNull();
 
+    // The title has a line to itself; the tag and time sit on the smaller line under it, and the row has no remove button.
+    const claudeRow = screen.getByText('Claude today').closest('li')!;
+    expect(within(claudeRow).getByTestId('todo-title')).toHaveTextContent(/^Claude today$/);
+    expect(within(claudeRow).getByTestId('todo-meta')).toHaveTextContent(/from Claude.*10am/);
+    expect(within(section).queryByRole('button', { name: 'Delete' })).toBeNull();
+
     fireEvent.click(screen.getByText('Claude today'));
     const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('button', { name: 'Delete' })).toBeInTheDocument();
     expect(within(dialog).getByLabelText('Text')).toHaveValue('Claude today');
     fireEvent.change(within(dialog).getByLabelText('Text'), { target: { value: 'Edited by Joe' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -133,6 +140,14 @@ describe('Today To do', () => {
     const row = screen.getByText('Claude today').closest('li')!;
     fireEvent.click(within(row).getByRole('button', { name: 'Check off' }));
     expect((homeData.value as any).todo.toggle).toHaveBeenCalledWith(expect.objectContaining({ id: 'claude' }));
+  });
+
+  it('removes a to do from the edit sheet', async () => {
+    setTodos([todo({ id: 'one', text: 'Only one' })]);
+    render(<TodayTodos today={TODAY} />);
+    fireEvent.click(await screen.findByText('Only one'));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+    expect((homeData.value as any).todo.remove).toHaveBeenCalledWith('one');
   });
 
   it('says all clear when nothing is overdue or due today', async () => {

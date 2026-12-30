@@ -38,7 +38,7 @@ function TodayTodosInner({ today }: { today: string }) {
 
   const row = (item: HomeListItem) => (
     <ListRow key={item.id} item={item} onToggle={() => toggle(item)} onDelete={() => requestDelete(item)} onEdit={() => setEditing(item)}
-      dot={ownerOf(item.user_id)?.color} repeat={!!item.recurrence} bell={hasReminder(item.id)}
+      stacked dot={ownerOf(item.user_id)?.color} repeat={!!item.recurrence} bell={hasReminder(item.id)}
       meta={[item.due_date === today ? 'Today' : fmtShort(item.due_date!), fmtTime(item.due_time)].filter(Boolean).join(' · ')} />
   );
 

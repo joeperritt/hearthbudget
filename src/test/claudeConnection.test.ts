@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addReminder, beginCall, budgetSection, calendarSection, focusHistory, goalsSection, overviewSection, postBrief, todosSection, OFF_MESSAGE, type CalendarEvent } from '@/lib/mcp/core';
+import { addReminder, beginCall, budgetSection, calendarSection, focusHistory, recentBriefs, goalsSection, overviewSection, postBrief, todosSection, OFF_MESSAGE, type CalendarEvent } from '@/lib/mcp/core';
 import { focusKey, normalizeBrief } from '@/lib/brief';
 import { briefPush, pickMorningPush } from '../../supabase/functions/_shared/morning-brief';
 
@@ -230,7 +230,8 @@ describe('write tools', () => {
     const item = { headline: 'H', why: 'W', source: 'S', url: 'https://example.com' };
     await expect(postBrief(db, JOE, base)).rejects.toThrow(/at least one/);
     await expect(postBrief(db, JOE, { ...base, focus: Array.from({ length: 8 }, (_, i) => ({ title: `Item ${i}` })) })).rejects.toThrow(/up to 7/);
-    await expect(postBrief(db, JOE, { ...base, news: Array.from({ length: 9 }, () => item) })).rejects.toThrow(/up to 8/);
+    await expect(postBrief(db, JOE, { ...base, news: Array.from({ length: 13 }, () => item) })).rejects.toThrow(/up to 12/);
+    await expect(postBrief(db, JOE, { ...base, news: [{ ...item, category: 'x'.repeat(31) }] })).rejects.toThrow(/news\[0\]\.category/);
     await expect(postBrief(db, JOE, { ...base, focus: [{ title: '  ' }] })).rejects.toThrow(/focus\[0\]\.title/);
     await expect(postBrief(db, JOE, { ...base, focus: [{ title: 'Call Clete' }, { title: 'call clete ' }] })).rejects.toThrow(/repeats/);
     await expect(postBrief(db, JOE, { ...base, news: [{ ...item, why: '' }] })).rejects.toThrow(/news\[0\]\.why/);
@@ -266,6 +267,35 @@ describe('write tools', () => {
     expect((await focusHistory(db, JOE, TODAY, 1)).days).toEqual([{ date: TODAY, title: 'Tuesday v2', focus: [
       { title: 'Call Clete', note: null, done: true, done_at: '2026-12-29T14:00:00Z' }, { title: 'New thing', note: null, done: false, done_at: null },
     ] }]);
+  });
+  it('post_brief takes up to 12 news items and an optional category on each', async () => {
+    const db = fakeDb(seed());
+    const item = { headline: 'H', why: 'W', source: 'S', url: 'https://example.com/' };
+    const news = Array.from({ length: 12 }, (_, i) => ({ ...item, headline: `Story ${i}`, ...(i < 2 ? { category: ' Markets ' } : {}) }));
+    expect(await postBrief(db, JOE, { date: TODAY, title: 'Tuesday', news })).toMatchObject({ saved: true, news_count: 12 });
+    const saved = db.tables.morning_briefs[0].news;
+    expect(saved).toHaveLength(12);
+    expect(saved[0]).toEqual({ ...item, headline: 'Story 0', category: 'Markets' });
+    expect(saved[5]).toEqual({ ...item, headline: 'Story 5' }); // no category stays without one
+  });
+  it('get_recent_briefs returns titles, focus with done status and news headlines with category, newest first, Joe only', async () => {
+    const item = { why: 'W', source: 'S', url: 'https://example.com/' };
+    const db = fakeDb({ ...seed(), morning_briefs: [{ id: 'k', user_id: KATIE, brief_date: TODAY, title: 'Katie day', body: '', focus: [{ title: 'Katie item' }], news: [], focus_done: {} }] });
+    await postBrief(db, JOE, { date: '2026-12-10', title: 'Too old', body: 'x' });
+    await postBrief(db, JOE, { date: '2026-12-28', title: 'Monday', body: 'Old text', focus: [{ title: 'Send invoices' }] });
+    await postBrief(db, JOE, { date: TODAY, title: 'Tuesday', body: 'Long text', focus: [{ title: 'Call Clete', note: 'Trip' }, { title: 'Review Q4 plan' }],
+      news: [{ ...item, headline: 'Fed holds rates', category: 'Markets' }, { ...item, headline: 'Plain story' }] });
+    await db.rpc('set_brief_focus_done', { _brief_date: TODAY, _title: 'Call Clete', _done: true });
+    const r = await recentBriefs(db, JOE, TODAY);
+    expect(r).toMatchObject({ today: TODAY, from: '2026-12-23', to: TODAY });
+    expect(r.days).toEqual([
+      { date: TODAY, title: 'Tuesday', focus: [{ title: 'Call Clete', done: true }, { title: 'Review Q4 plan', done: false }],
+        news: [{ headline: 'Fed holds rates', category: 'Markets' }, { headline: 'Plain story', category: null }] },
+      { date: '2026-12-28', title: 'Monday', focus: [{ title: 'Send invoices', done: false }], news: [] },
+    ]);
+    expect((await recentBriefs(db, JOE, TODAY, 1)).days.map(d => d.date)).toEqual([TODAY]);
+    // Never more than 14 days, whatever is asked for.
+    expect((await recentBriefs(db, JOE, TODAY, 60)).from).toBe('2026-12-16');
   });
   it("get_focus_history only ever returns the caller's own briefs", async () => {
     const db = fakeDb({ ...seed(), morning_briefs: [{ id: 'k', user_id: KATIE, brief_date: TODAY, title: 'Katie day', body: '', focus: [{ title: 'Katie item' }], focus_done: {} }] });

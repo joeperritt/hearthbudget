@@ -251,7 +251,7 @@ export async function overviewSection(db: Db, userId: string, loadEvents: EventL
 export interface BriefInput {
   date: string; title: string; summary?: string; body?: string;
   focus?: { title: string; note?: string }[];
-  news?: { headline: string; why: string; source: string; url: string }[];
+  news?: { headline: string; why: string; source: string; url: string; category?: string }[];
 }
 
 /** Checks a brief and returns exactly what gets stored. Anything out of bounds is refused, never trimmed to fit. */
@@ -265,7 +265,7 @@ export function validateBrief(input: BriefInput) {
   if (input.focus !== undefined && !Array.isArray(input.focus)) throw new ToolError("focus must be a list.");
   if (input.news !== undefined && !Array.isArray(input.news)) throw new ToolError("news must be a list.");
   if ((input.focus?.length ?? 0) > 7) throw new ToolError("focus can have up to 7 items.");
-  if ((input.news?.length ?? 0) > 8) throw new ToolError("news can have up to 8 items.");
+  if ((input.news?.length ?? 0) > 12) throw new ToolError("news can have up to 12 items.");
   const seen = new Set<string>();
   const focus = (input.focus ?? []).map((f, i) => {
     const t = text(f?.title), note = text(f?.note);
@@ -276,12 +276,13 @@ export function validateBrief(input: BriefInput) {
     return note ? { title: t, note } : { title: t };
   });
   const news = (input.news ?? []).map((n, i) => {
-    const headline = text(n?.headline), why = text(n?.why), source = text(n?.source), url = safeUrl(n?.url);
+    const headline = text(n?.headline), why = text(n?.why), source = text(n?.source), url = safeUrl(n?.url), category = text(n?.category);
     if (!headline || headline.length > 200) throw new ToolError(`news[${i}].headline is required, up to 200 characters.`);
     if (!why || why.length > 300) throw new ToolError(`news[${i}].why is required, up to 300 characters.`);
     if (!source || source.length > 80) throw new ToolError(`news[${i}].source is required, up to 80 characters.`);
     if (!url || url.length > 2000) throw new ToolError(`news[${i}].url must be an http or https link.`);
-    return { headline, why, source, url };
+    if (category.length > 30) throw new ToolError(`news[${i}].category can be up to 30 characters.`);
+    return category ? { headline, why, source, url, category } : { headline, why, source, url };
   });
   if (!body && !summary && !focus.length && !news.length) throw new ToolError("Give at least one of summary, focus, news or body.");
   return { date: input.date, title, summary: summary || null, body, focus, news };
@@ -314,6 +315,23 @@ export async function focusHistory(db: Db, userId: string, today: string, days =
         const at = focusDoneAt(b, f.title);
         return { title: f.title, note: f.note ?? null, done: !!at, done_at: at };
       }),
+    })),
+  };
+}
+
+/** Recent briefs in short form: title, focus with done status and news headlines with category, newest day first. */
+export async function recentBriefs(db: Db, userId: string, today: string, days = 7) {
+  const span = Math.min(14, Math.max(1, Math.round(Number(days) || 7)));
+  const from = addDays(today, -(span - 1));
+  const list = await rows<Record<string, unknown>>(db.from("morning_briefs").select("id,brief_date,title,body,summary,focus,news,focus_done,posted_at")
+    .eq("user_id", userId).gte("brief_date", from).lte("brief_date", today).order("brief_date", { ascending: false }).limit(15));
+  const briefs = list.map(normalizeBrief).sort((a, b) => b.brief_date.localeCompare(a.brief_date));
+  return {
+    today, from, to: today,
+    days: briefs.map(b => ({
+      date: b.brief_date, title: b.title,
+      focus: b.focus.map(f => ({ title: f.title, done: !!focusDoneAt(b, f.title) })),
+      news: b.news.map(n => ({ headline: n.headline, category: n.category ?? null })),
     })),
   };
 }

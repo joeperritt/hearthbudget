@@ -128,6 +128,44 @@ describe('the Today screen', () => {
     expect(screen.getByText('Call Clete').className).toMatch(/line-through/);
     expect(screen.getByRole('checkbox', { name: 'Write Dad' })).toHaveAttribute('aria-checked', 'false');
   });
+  it('keeps the long text behind "Full brief" when the brief has focus or news, and shows the summary once', async () => {
+    db.tables.morning_briefs = [{ ...structured, body: 'The long **version** of today' }];
+    page();
+    expect(await screen.findByRole('heading', { name: 'Tuesday plan' })).toBeInTheDocument();
+    expect(screen.getAllByText('Quiet day. Two calls.')).toHaveLength(1);
+    expect(screen.queryByRole('region', { name: 'Brief' })).toBeNull();
+    expect(screen.queryByText(/The long/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Full brief/ }));
+    expect(within(await screen.findByRole('dialog')).getByText(/The long/)).toBeInTheDocument();
+  });
+  it('has no "Full brief" link when a structured brief has no long text', async () => {
+    db.tables.morning_briefs = [structured];
+    page();
+    await screen.findByRole('heading', { name: 'Tuesday plan' });
+    expect(screen.queryByRole('button', { name: /Full brief/ })).toBeNull();
+  });
+  it('shows four news items, expands the rest in place, and groups by category in arrival order', async () => {
+    const n = (headline: string, category?: string) => ({ headline, why: 'Why', source: 'AP', url: 'https://apnews.com/x', ...(category ? { category } : {}) });
+    db.tables.morning_briefs = [{ ...structured, news: [
+      n('Stocks up', 'Markets'), n('Gamecocks win', 'Gamecocks'), n('Bonds flat', 'Markets'), n('Masters field set', 'Golf'),
+      n('Coach talks', 'Gamecocks'), n('No label'), n('Rates steady', 'markets'),
+    ] }];
+    page();
+    const news = await screen.findByRole('region', { name: 'News' });
+    const headlines = () => within(news).getAllByRole('link').map(a => a.textContent!.replace(/^(Markets|Gamecocks|Golf)/, '').replace(/Why.*/, ''));
+    expect(headlines()).toEqual(['Stocks up', 'Bonds flat', 'Rates steady', 'Gamecocks win']);
+    expect(within(news).getAllByTestId('news-category').map(e => e.textContent)).toEqual(['Markets', 'Gamecocks']);
+    fireEvent.click(within(news).getByRole('button', { name: /More news \(3\)/ }));
+    expect(headlines()).toEqual(['Stocks up', 'Bonds flat', 'Rates steady', 'Gamecocks win', 'Coach talks', 'Masters field set', 'No label']);
+    expect(within(news).getAllByTestId('news-category').map(e => e.textContent)).toEqual(['Markets', 'Gamecocks', 'Golf']);
+    expect(within(news).queryByRole('button', { name: /More news/ })).toBeNull();
+  });
+  it('shows no "More news" button for four items or fewer', async () => {
+    db.tables.morning_briefs = [structured];
+    page();
+    const news = await screen.findByRole('region', { name: 'News' });
+    expect(within(news).queryByRole('button', { name: /More news/ })).toBeNull();
+  });
   it('still displays an older body-only brief, today and in Past days', async () => {
     db.tables.morning_briefs = [{ id: 'b3', brief_date: TODAY, title: 'Text brief', body: 'Hydrate is **2/5** today' }, sunday];
     page();

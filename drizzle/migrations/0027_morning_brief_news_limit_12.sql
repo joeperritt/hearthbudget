@@ -1,0 +1,2 @@
+ALTER TABLE public.morning_briefs DROP CONSTRAINT morning_briefs_news_check;
+ALTER TABLE public.morning_briefs ADD CONSTRAINT morning_briefs_news_check CHECK (CASE WHEN jsonb_typeof(news) = 'array' THEN jsonb_array_length(news) <= 12 ELSE false END);
