@@ -4,7 +4,7 @@
  * accepts a user id from tool input.
  */
 import { ToolError } from "@lovable.dev/mcp-js";
-import { HabitDef, HabitLog, NoteEntry, addDays, monthCount, monthNotes, notesAsLogs, nyToday, weekCount } from "@/lib/habits";
+import { HabitDef, HabitLog, NoteEntry, WorkoutEntry, addDays, monthCount, monthNotes, notesAsLogs, nyToday, weekCount, workoutSummary, workoutWeek, workoutsAsLogs } from "@/lib/habits";
 import { TrackedGoal, goalProgress } from "@/lib/goalTracking";
 import { GivingEntry, RecurringItem, givingByMonth } from "@/lib/giving";
 import { NwLineItem, computeTotals } from "@/lib/netWorth";
@@ -55,13 +55,23 @@ const money = (n: number) => `${n < 0 ? "-" : ""}$${Math.abs(n).toLocaleString("
 
 export async function goalsSection(db: Db, userId: string, today: string) {
   const yearStart = `${today.slice(0, 4)}-01-01`;
-  const [habits, dayLogs, notes] = await Promise.all([
-    rows<HabitDef>(db.from("habit_definitions").select("id,user_id,name,kind,target,period,section,sort_order,active,start_date").eq("user_id", userId).eq("active", true).order("sort_order")),
+  const [habits, dayLogs, notes, workouts] = await Promise.all([
+    rows<HabitDef>(db.from("habit_definitions").select("id,user_id,name,kind,target,sub_target,period,section,sort_order,active,start_date").eq("user_id", userId).eq("active", true).order("sort_order")),
     allRows<HabitLog>((f, t) => db.from("habit_logs").select("habit_id,log_date,value").eq("user_id", userId).gte("log_date", yearStart).order("log_date").order("habit_id").range(f, t)),
     allRows<NoteEntry>((f, t) => db.from("habit_note_entries").select("id,habit_id,entry_date,recipient").eq("user_id", userId).gte("entry_date", yearStart).order("entry_date").order("id").range(f, t)),
+    allRows<WorkoutEntry>((f, t) => db.from("habit_workout_entries").select("id,habit_id,entry_date,workout_type,note").eq("user_id", userId).gte("entry_date", yearStart).order("entry_date").order("id").range(f, t)),
   ]);
-  const logs = [...dayLogs, ...notesAsLogs(notes)];
+  const logs = [...dayLogs, ...notesAsLogs(notes), ...workoutsAsLogs(workouts)];
   const daily = habits.map(h => {
+    if (h.kind === "workout_log") {
+      // Two targets: every workout counts toward the total, Weightlifting also toward Lifts; met only when both are.
+      const w = workoutWeek(h, logs, workouts, today);
+      return {
+        name: h.name, section: h.section, period: h.period, target: w.target, done: w.total, met: w.met,
+        names: [] as string[], lifts: w.lifts, lifts_target: w.liftTarget, types: w.byType.map(t => ({ type: t.label, count: t.count })),
+        summary: `${workoutSummary(w, ", ")}${w.byType.length ? `, this week: ${w.byType.map(t => `${t.label} ${t.count}`).join(", ")}` : " this week"}`,
+      };
+    }
     const done = h.period === "week" ? weekCount(logs, h.id, today) : monthCount(logs, h.id, today);
     const names = h.kind === "note_log" ? monthNotes(notes, h.id, today).map(e => e.recipient) : [];
     return {

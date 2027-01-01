@@ -73,11 +73,18 @@ const seed = () => ({
   habit_definitions: [
     { id: 'h-hydrate', user_id: JOE, name: 'Hydrate', kind: 'yes_no', target: 5, period: 'week', section: 'daily', sort_order: 4, active: true, start_date: '2026-12-29' },
     { id: 'h-note', user_id: JOE, name: 'Handwritten note', kind: 'note_log', target: 1, period: 'month', section: 'occasional', sort_order: 9, active: true, start_date: '2026-12-01' },
+    { id: 'h-workout', user_id: JOE, name: 'Workouts', kind: 'workout_log', target: 6, sub_target: 4, period: 'week', section: 'daily', sort_order: 10, active: true, start_date: '2026-11-26' },
     { id: 'h-katie', user_id: KATIE, name: 'Katie walk', kind: 'yes_no', target: 3, period: 'week', section: 'daily', sort_order: 1, active: true, start_date: '2026-12-01' },
   ],
   habit_logs: [
     { user_id: JOE, habit_id: 'h-hydrate', log_date: '2026-12-27', value: 1 }, { user_id: JOE, habit_id: 'h-hydrate', log_date: '2026-12-28', value: 1 },
     { user_id: KATIE, habit_id: 'h-katie', log_date: '2026-12-28', value: 1 },
+  ],
+  habit_workout_entries: [
+    { id: 'w1', user_id: JOE, habit_id: 'h-workout', entry_date: '2026-12-27', workout_type: 'weightlifting', note: null },
+    { id: 'w2', user_id: JOE, habit_id: 'h-workout', entry_date: '2026-12-28', workout_type: 'weightlifting', note: null },
+    { id: 'w3', user_id: JOE, habit_id: 'h-workout', entry_date: '2026-12-28', workout_type: 'golf', note: null },
+    { id: 'w4', user_id: KATIE, habit_id: 'h-katie', entry_date: '2026-12-28', workout_type: 'jog', note: null },
   ],
   habit_note_entries: [
     { id: 'n1', user_id: JOE, habit_id: 'h-note', entry_date: '2026-12-05', recipient: 'Dad' },
@@ -149,7 +156,8 @@ describe('who may use the connection', () => {
 describe('read tools', () => {
   it('goals: week and month counts, note names, 2717 status, and nothing from Katie', async () => {
     const g = await goalsSection(fakeDb(seed()), JOE, TODAY);
-    expect(g.daily_and_monthly.map(x => x.summary)).toEqual(['Hydrate 2/5 this week', 'Handwritten note 2/1 this month (Dad, Clete)']);
+    expect(g.daily_and_monthly.map(x => x.summary)).toEqual(['Hydrate 2/5 this week', 'Handwritten note 2/1 this month (Dad, Clete)', 'Workouts 3/6, Lifts 2/4, this week: Weightlifting 2, Golf 1']);
+    expect(g.daily_and_monthly[2]).toMatchObject({ target: 6, done: 3, lifts: 2, lifts_target: 4, met: false, types: [{ type: 'Weightlifting', count: 2 }, { type: 'Golf', count: 1 }] });
     expect(g.daily_and_monthly[1]).toMatchObject({ met: true, names: ['Dad', 'Clete'] });
     expect(g.goals_2717).toEqual([
       { goal: 'Take two trips', horizon: '2027', category: 'Family', status: 'hit', progress: '2 of 2' },
@@ -192,6 +200,7 @@ describe('read tools', () => {
     const o = await overviewSection(fakeDb(seed()), JOE, loadEvents, TODAY);
     expect(Object.keys(o)).toEqual(['today', 'time_zone', 'goals', 'budget', 'todos', 'calendar']);
     expect(o.goals.daily_and_monthly[0]).toBe('Hydrate 2/5 this week');
+    expect(o.goals.daily_and_monthly).toContain('Workouts 3/6, Lifts 2/4, this week: Weightlifting 2, Golf 1');
     expect(o.budget.groups).toEqual(['Joe: $120.00 left', 'Household: $600.00 left']);
     expect(o.budget.fixed_left_to_pay).toBe('$2,000.00');
     expect(o.todos.due_today).toEqual(['Trash out (2026-12-29 18:00)']);

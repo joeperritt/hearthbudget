@@ -1,5 +1,5 @@
 /** The Today tab: who gets it, and the live "Perritt check" chips. */
-import { HabitDef, HabitLog, monthCount, weekCount, weekStart } from './habits';
+import { HabitDef, HabitLog, WorkoutEntry, monthCount, weekCount, weekStart, workoutWeek } from './habits';
 
 /** Today is Joe's (the household admin's) only, and never part of a "View as" preview. */
 export const showsToday = (a: { isAdmin?: boolean; preview?: unknown }) => Boolean(a.isAdmin) && !a.preview;
@@ -25,11 +25,18 @@ export function expectedByNow(h: Pick<HabitDef, 'target' | 'period' | 'start_dat
   return elapsed >= periodDays / 2 && target >= 1 ? Math.max(1, expected) : expected;
 }
 
-export function goalsBehind(habits: HabitDef[], logs: HabitLog[], today: string) {
+/** Goals behind pace. A workout goal is behind when either its total or its Lifts count is behind. */
+export function goalsBehind(habits: HabitDef[], logs: HabitLog[], today: string, workouts: WorkoutEntry[] = []) {
   return habits.filter(h => h.active !== false && h.start_date <= today).map(h => {
     const done = h.period === 'week' ? weekCount(logs, h.id, today) : monthCount(logs, h.id, today);
-    return { habit: h, done, expected: expectedByNow(h, today) };
-  }).filter(g => g.done < g.expected && g.done < Number(g.habit.target));
+    const expected = expectedByNow(h, today);
+    let behind = done < expected && done < Number(h.target);
+    if (h.kind === 'workout_log' && h.sub_target) {
+      const w = workoutWeek(h, logs, workouts, today);
+      if (w.lifts < expectedByNow({ ...h, target: w.liftTarget }, today) && w.lifts < w.liftTarget) behind = true;
+    }
+    return { habit: h, done, expected, behind };
+  }).filter(g => g.behind);
 }
 
 /** One short goals chip, keeping as many whole names as fit and summarising the rest as +N. */
@@ -47,13 +54,13 @@ export function goalsChipLabel(names: string[], maxChars = 56) {
 }
 
 export function buildCheckChips(o: {
-  habits: HabitDef[]; logs: HabitLog[]; today: string;
+  habits: HabitDef[]; logs: HabitLog[]; workouts?: WorkoutEntry[]; today: string;
   /** Buckets with less than $0 left; null while the budget is still loading. */
   overBuckets: { name: string; remaining: number }[] | null;
   unassigned: number;
 }): CheckChip[] {
   const chips: CheckChip[] = [];
-  const behind = goalsBehind(o.habits, o.logs, o.today);
+  const behind = goalsBehind(o.habits, o.logs, o.today, o.workouts);
   if (behind.length) chips.push({ key: 'goals', target: 'goals', label: goalsChipLabel(behind.map(g => g.habit.name)) });
   const over = o.overBuckets ?? [];
   if (over.length > 0) chips.push({ key: 'buckets', target: 'budget', label: `${over.length} over budget` });

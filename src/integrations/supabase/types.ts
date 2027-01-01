@@ -769,6 +769,7 @@ export type Database = {
           section: string
           sort_order: number
           start_date: string
+          sub_target: number | null
           target: number
           updated_at: string
           user_id: string
@@ -785,6 +786,7 @@ export type Database = {
           section?: string
           sort_order?: number
           start_date?: string
+          sub_target?: number | null
           target?: number
           updated_at?: string
           user_id: string
@@ -800,6 +802,7 @@ export type Database = {
           section?: string
           sort_order?: number
           start_date?: string
+          sub_target?: number | null
           target?: number
           updated_at?: string
           user_id?: string
@@ -883,6 +886,51 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "habit_note_entries_habit_id_fkey"
+            columns: ["habit_id"]
+            isOneToOne: false
+            referencedRelation: "habit_definitions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      habit_workout_entries: {
+        Row: {
+          created_at: string
+          entry_date: string
+          habit_id: string
+          household_id: string
+          id: string
+          note: string | null
+          updated_at: string
+          user_id: string
+          workout_type: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          entry_date: string
+          habit_id: string
+          household_id: string
+          id?: string
+          note?: string | null
+          updated_at?: string
+          user_id: string
+          workout_type: string
+        }
+        Update: {
+          created_at?: string
+          entry_date?: string
+          habit_id?: string
+          household_id?: string
+          id?: string
+          note?: string | null
+          updated_at?: string
+          user_id?: string
+          workout_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "habit_workout_entries_habit_id_fkey"
             columns: ["habit_id"]
             isOneToOne: false
             referencedRelation: "habit_definitions"

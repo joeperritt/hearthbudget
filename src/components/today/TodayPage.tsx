@@ -101,15 +101,15 @@ export interface TodayPageProps {
 /** Joe's Today tab: brief, schedule, due to dos, news and a compact live app check. */
 export function TodayPage({ unassignedCount, overBuckets, onOpen, today = nyToday(), now }: TodayPageProps) {
   const { briefs, toggleFocus } = useMorningBriefs();
-  const { habits, logs } = useDailyGoals();
+  const { habits, logs, workouts } = useDailyGoals();
   const [pastDay, setPastDay] = useState<MorningBrief | null>(null);
   const [fullOpen, setFullOpen] = useState(false);
 
   const brief = briefs.find(b => b.brief_date === today);
   const past = briefs.filter(b => b.brief_date < today);
   const chips = useMemo(
-    () => buildCheckChips({ habits, logs, today, overBuckets, unassigned: unassignedCount }),
-    [habits, logs, today, overBuckets, unassignedCount],
+    () => buildCheckChips({ habits, logs, workouts, today, overBuckets, unassigned: unassignedCount }),
+    [habits, logs, workouts, today, overBuckets, unassignedCount],
   );
   const goalChip = chips.find(c => c.target === 'goals');
   const goalSuffix = goalChip?.label.match(/ \+\d+$/)?.[0] ?? '';

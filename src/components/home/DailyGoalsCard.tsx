@@ -1,15 +1,18 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight, Check, Minus, Plus } from 'lucide-react';
 import { useDailyGoals } from '@/hooks/useDailyGoals';
-import { HabitDef, NoteEntry, addDays, canEditDay, currentStreak, monthCount, noteSummary, nyToday, weekCount, ytdWeeklyAvg } from '@/lib/habits';
+import { HabitDef, HabitLog, NoteEntry, WorkoutEntry, addDays, canEditDay, currentStreak, monthCount, noteSummary, nyToday, weekCount, workoutSummary, workoutWeek, ytdWeeklyAvg } from '@/lib/habits';
 import { NoteEntrySheet, NoteHistorySheet } from './NoteLogSheets';
+import { WorkoutEntrySheet, WorkoutHistorySheet } from './WorkoutLogSheets';
 import { WidgetSkeleton } from './WidgetSkeleton';
 import { cn } from '@/lib/utils';
 
 const fmtDay = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 export function DailyGoalsCard() {
-  const { habits, logs, notes, loading, setValue, saveNote, deleteNote } = useDailyGoals();
+  const { habits, logs, dayLogs = [], notes, workouts = [], loading, setValue, saveNote, deleteNote, saveWorkout, deleteWorkout } = useDailyGoals();
+  const [workoutFor, setWorkoutFor] = useState<{ habit: HabitDef; entry?: WorkoutEntry } | null>(null);
+  const [workoutLogFor, setWorkoutLogFor] = useState<HabitDef | null>(null);
   const [noteFor, setNoteFor] = useState<{ habit: HabitDef; entry?: NoteEntry } | null>(null);
   const [historyFor, setHistoryFor] = useState<HabitDef | null>(null);
   const today = nyToday();
@@ -29,7 +32,9 @@ export function DailyGoalsCard() {
             <button aria-label="Next day" disabled={day >= today} onClick={() => setDay(addDays(day, 1))} className="p-2 -mr-2 text-muted-foreground active:text-foreground disabled:opacity-30"><ChevronRight size={18} /></button>
           </div>
           <ul className="divide-y divide-border">
-            {daily.map(h => <HabitRow key={h.id} h={h} day={day} today={today} value={valueOf(h)} logs={logs} onSet={v => setValue(h.id, day, v)} />)}
+            {daily.map(h => h.kind === 'workout_log'
+              ? <WorkoutRow key={h.id} h={h} day={day} today={today} logs={logs} workouts={workouts} onAdd={() => setWorkoutFor({ habit: h })} onHistory={() => setWorkoutLogFor(h)} />
+              : <HabitRow key={h.id} h={h} day={day} today={today} value={valueOf(h)} logs={logs} onSet={v => setValue(h.id, day, v)} />)}
           </ul>
           {occasional.length > 0 && (
             <>
@@ -47,6 +52,10 @@ export function DailyGoalsCard() {
         onClose={() => setNoteFor(null)} onSave={(name, date) => saveNote(noteFor!.habit.id, name, date, noteFor!.entry?.id)} />
       <NoteHistorySheet habit={noteFor ? null : historyFor} notes={notes} onClose={() => setHistoryFor(null)}
         onEdit={entry => setNoteFor({ habit: historyFor!, entry })} onDelete={deleteNote} />
+      <WorkoutEntrySheet open={!!workoutFor} habit={workoutFor?.habit ?? null} entry={workoutFor?.entry} today={today}
+        onClose={() => setWorkoutFor(null)} onSave={(type, date, note) => saveWorkout(workoutFor!.habit.id, type, date, note, workoutFor!.entry?.id)} />
+      <WorkoutHistorySheet habit={workoutFor ? null : workoutLogFor} workouts={workouts} plainLogs={dayLogs} onClose={() => setWorkoutLogFor(null)}
+        onEdit={entry => setWorkoutFor({ habit: workoutLogFor!, entry })} onDelete={deleteWorkout} />
     </section>
   );
 }
@@ -67,6 +76,29 @@ function NoteRow({ h, day, today, notes, onAdd, onHistory }: { h: HabitDef; day:
         <button aria-label={`Add ${h.name}`} onClick={onAdd}
           className={cn('w-7 h-7 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors', met ? 'bg-accent border-accent text-accent-foreground' : 'border-muted-foreground/40 text-muted-foreground')}>
           {met ? <Check size={13} strokeWidth={3} /> : <Plus size={13} />}
+        </button>
+      )}
+    </li>
+  );
+}
+
+/** A workout goal: the button logs a workout, the counts open the log. Met only when the total and Lifts targets both are. */
+function WorkoutRow({ h, day, today, logs, workouts, onAdd, onHistory }: { h: HabitDef; day: string; today: string; logs: HabitLog[]; workouts: WorkoutEntry[]; onAdd: () => void; onHistory: () => void }) {
+  const w = workoutWeek(h, logs, workouts, day);
+  const avg = ytdWeeklyAvg(logs, h, day, today);
+  return (
+    <li className="flex items-center gap-3 py-2.5">
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-medium text-foreground">{h.name}</p>
+        <p className="text-[11px] text-muted-foreground">
+          <button onClick={onHistory} aria-label={`${h.name} log`} className="text-left underline decoration-dotted underline-offset-2 active:text-foreground">{workoutSummary(w)}</button>
+          {` · Avg ${avg.toFixed(1)}/wk`}
+        </p>
+      </div>
+      {today < h.start_date ? <span className="text-xs text-muted-foreground">N/A</span> : (
+        <button aria-label={`Log ${h.name}`} onClick={onAdd}
+          className={cn('w-8 h-8 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors', w.met ? 'bg-accent border-accent text-accent-foreground' : 'border-muted-foreground/40 text-muted-foreground')}>
+          {w.met ? <Check size={15} strokeWidth={3} /> : <Plus size={15} />}
         </button>
       )}
     </li>

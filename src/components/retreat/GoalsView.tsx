@@ -4,7 +4,7 @@ import { SubHeader, YearSelect } from './SubHeader';
 import { useTable, db, run } from '@/hooks/useRetreatData';
 import { NwLineItem, computeTotals, scorecard } from '@/lib/netWorth';
 import { GoalProgress, TrackedGoal, closeOutDefault, goalProgress } from '@/lib/goalTracking';
-import { HabitDef, HabitLog, nyToday } from '@/lib/habits';
+import { HabitDef, HabitLog, WorkoutEntry, nyToday, workoutsAsLogs } from '@/lib/habits';
 import { GivingEntry, RecurringItem, givingByMonth } from '@/lib/giving';
 import { GoalTracker, StatusChip } from './GoalTrackers';
 import { GoalDraft, GoalEditDialog } from './GoalEditDialog';
@@ -37,6 +37,7 @@ export function GoalsView({ onBack }: { onBack: () => void }) {
   const cards = useTable<Scorecard>('retreat_scorecards', 'year');
   const habits = useTable<HabitDef>('habit_definitions', 'sort_order');
   const logs = useTable<HabitLog>('habit_logs', 'log_date');
+  const workouts = useTable<WorkoutEntry>('habit_workout_entries', 'entry_date');
   const giving = useTable<GivingEntry>('giving_entries', 'gift_date');
   const recurring = useTable<RecurringItem>('giving_recurring', 'sort_order');
   const advisor = useTable<{ month: string; aum: number | null; nna: number | null; production: number | null }>('advisor_monthly', 'month');
@@ -61,11 +62,12 @@ export function GoalsView({ onBack }: { onBack: () => void }) {
     const active = items.rows.filter(i => i.active || values[i.id] != null);
     const totals = latest ? computeTotals(active, values) : null;
     return {
-      today, habits: habits.rows, logs: logs.rows, givingByMonth: givingByMonth(giving.rows), recurring: recurring.rows, advisor: advisor.rows,
+      // Typed workouts count with the earlier plain counts, as on Home.
+      today, habits: habits.rows, logs: [...logs.rows, ...workoutsAsLogs(workouts.rows)], givingByMonth: givingByMonth(giving.rows), recurring: recurring.rows, advisor: advisor.rows,
       latestLineItem: (id: string) => (latest ? values[id] ?? 0 : null),
       latestNetWorth: totals?.netWorth ?? null, latestNetWorthEx: totals?.netWorthExBusiness ?? null,
     };
-  }, [today, habits.rows, logs.rows, giving.rows, recurring.rows, advisor.rows, items.rows, snaps.rows, vals.rows]);
+  }, [today, habits.rows, logs.rows, workouts.rows, giving.rows, recurring.rows, advisor.rows, items.rows, snaps.rows, vals.rows]);
   const progressOf = (g: Goal): GoalProgress | null => goalProgress(g, ctx);
 
   const horizons = useMemo(() => [...new Set(current.map(g => g.horizon))].sort((a, b) => horizonKey(a) - horizonKey(b)), [current]);

@@ -68,6 +68,33 @@ function monthNotes(entries, habitId, d) {
   const m = d.slice(0, 7);
   return entries.filter((e) => e.habit_id === habitId && e.entry_date.startsWith(m)).sort((a, b) => -byNewest(a, b));
 }
+var WORKOUT_TYPES = [
+  { id: "weightlifting", label: "Weightlifting" },
+  { id: "long_walk", label: "Long walk" },
+  { id: "jog", label: "Jog" },
+  { id: "golf", label: "Golf" },
+  { id: "basketball", label: "Basketball" },
+  { id: "other", label: "Other" }
+];
+var workoutsAsLogs = (entries) => notesAsLogs(entries);
+function weekRange(d) {
+  const s = weekStart(d);
+  return [maxD(s, yearStart(d)), minD(addDays(s, 6), yearEnd(d))];
+}
+function workoutWeek(h, logs, entries, d) {
+  const [from, to] = weekRange(d);
+  const mine = entries.filter((e) => e.habit_id === h.id && e.entry_date >= from && e.entry_date <= to);
+  const total = weekCount(logs, h.id, d);
+  const lifts = mine.filter((e) => e.workout_type === "weightlifting").length;
+  const target = Number(h.target) || 0, liftTarget = Number(h.sub_target) || 0;
+  const byType = WORKOUT_TYPES.map((t) => ({ label: t.label, count: mine.filter((e) => e.workout_type === t.id).length })).filter((x) => x.count > 0);
+  const untyped = total - mine.length;
+  if (untyped > 0) byType.push({ label: "Workout", count: untyped });
+  return { total, lifts, target, liftTarget, met: total >= target && lifts >= liftTarget, byType };
+}
+function workoutSummary(w, sep = " \xB7 ") {
+  return `Workouts ${w.total}/${w.target}${w.liftTarget ? `${sep}Lifts ${w.lifts}/${w.liftTarget}` : ""}`;
+}
 
 // src/lib/giving.ts
 function givingByMonth(entries) {
@@ -232,8 +259,12 @@ function buildBucketGroups(o) {
 function listForHome(items, kind, shown, spent, adjustments) {
   return items.filter((i) => !shown.has(`${kind}:${i.id}`) && leftFor(i.budgeted, adjustments[i.id] || 0, spent[i.id] || 0) !== 0);
 }
+function bucketBillIds(fixed) {
+  const refs = Object.values(GROUPS).flatMap((g) => g.refs.filter((r) => r.kind === "fixed"));
+  return new Set(refs.map((r) => find(fixed, r)?.id).filter(Boolean).map((id) => `fixed:${id}`));
+}
 function buildFixedGroup(fixed, spent, adjustments) {
-  const rows2 = listForHome(fixed, "fixed", /* @__PURE__ */ new Set(), spent, adjustments).map((f) => {
+  const rows2 = listForHome(fixed, "fixed", bucketBillIds(fixed), spent, adjustments).map((f) => {
     const adj = adjustments[f.id] || 0, s = spent[f.id] || 0;
     return { id: f.id, name: f.name, kind: "fixed", budget: (cents(f.budgeted) + cents(adj)) / 100, spent: s, remaining: leftFor(f.budgeted, adj, s) };
   });
@@ -337,13 +368,30 @@ async function profileOf(db, userId) {
 var money2 = (n) => `${n < 0 ? "-" : ""}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 async function goalsSection(db, userId, today) {
   const yearStart2 = `${today.slice(0, 4)}-01-01`;
-  const [habits, dayLogs, notes] = await Promise.all([
-    rows(db.from("habit_definitions").select("id,user_id,name,kind,target,period,section,sort_order,active,start_date").eq("user_id", userId).eq("active", true).order("sort_order")),
+  const [habits, dayLogs, notes, workouts] = await Promise.all([
+    rows(db.from("habit_definitions").select("id,user_id,name,kind,target,sub_target,period,section,sort_order,active,start_date").eq("user_id", userId).eq("active", true).order("sort_order")),
     allRows((f, t) => db.from("habit_logs").select("habit_id,log_date,value").eq("user_id", userId).gte("log_date", yearStart2).order("log_date").order("habit_id").range(f, t)),
-    allRows((f, t) => db.from("habit_note_entries").select("id,habit_id,entry_date,recipient").eq("user_id", userId).gte("entry_date", yearStart2).order("entry_date").order("id").range(f, t))
+    allRows((f, t) => db.from("habit_note_entries").select("id,habit_id,entry_date,recipient").eq("user_id", userId).gte("entry_date", yearStart2).order("entry_date").order("id").range(f, t)),
+    allRows((f, t) => db.from("habit_workout_entries").select("id,habit_id,entry_date,workout_type,note").eq("user_id", userId).gte("entry_date", yearStart2).order("entry_date").order("id").range(f, t))
   ]);
-  const logs = [...dayLogs, ...notesAsLogs(notes)];
+  const logs = [...dayLogs, ...notesAsLogs(notes), ...workoutsAsLogs(workouts)];
   const daily = habits.map((h) => {
+    if (h.kind === "workout_log") {
+      const w = workoutWeek(h, logs, workouts, today);
+      return {
+        name: h.name,
+        section: h.section,
+        period: h.period,
+        target: w.target,
+        done: w.total,
+        met: w.met,
+        names: [],
+        lifts: w.lifts,
+        lifts_target: w.liftTarget,
+        types: w.byType.map((t) => ({ type: t.label, count: t.count })),
+        summary: `${workoutSummary(w, ", ")}${w.byType.length ? `, this week: ${w.byType.map((t) => `${t.label} ${t.count}`).join(", ")}` : " this week"}`
+      };
+    }
     const done = h.period === "week" ? weekCount(logs, h.id, today) : monthCount(logs, h.id, today);
     const names = h.kind === "note_log" ? monthNotes(notes, h.id, today).map((e) => e.recipient) : [];
     return {
@@ -747,7 +795,7 @@ import { z } from "npm:zod@^3.25.76";
 var get_goals_default = defineTool2({
   name: "get_goals",
   title: "Goals",
-  description: "Daily and monthly goals with counts against their targets for the week and month of a date (default today, Eastern), handwritten note names for the month, and 2717 goals with status.",
+  description: "Daily and monthly goals with counts against their targets for the week and month of a date (default today, Eastern), handwritten note names for the month, Workouts with its two weekly targets (total and Lifts) and the week's breakdown by type, and 2717 goals with status.",
   inputSchema: { date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Any day in the week or month to report, YYYY-MM-DD. Defaults to today.") },
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
   handler: async ({ date }, ctx) => {
@@ -898,7 +946,7 @@ var projectRef = "ttwaapmtayrmwgerzqro";
 var mcp_default = defineMcp({
   name: "keeper-budget",
   title: "Keeper Budget",
-  version: "0.3.0",
+  version: "0.4.0",
   instructions: "Perritt, Joe's family app. Read today's overview, goals, budget summaries, to dos, calendar and recent focus items with their done status (get_focus_history), and recent briefs with their news headlines (get_recent_briefs) so stories are not repeated. The only things that can be saved are the morning brief with its focus and news (post_brief) and a to do with an optional reminder (add_reminder). All dates and times are America/New_York.",
   auth: auth.oauth.issuer({
     issuer: `https://${projectRef}.supabase.co/auth/v1`,

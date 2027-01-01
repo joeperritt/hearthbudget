@@ -61,9 +61,18 @@ export function fillPct(row: Pick<BucketRow, 'budget' | 'remaining'>): number {
   return Math.min(row.remaining / row.budget, 1);
 }
 
-/** Fixed bills as one line: total left to pay = the bills not yet at $0.00 left. */
+/** Bills that belong to someone's buckets (Nuuly is Katie's), so the Fixed card never repeats them. */
+export function bucketBillIds(fixed: BucketSource[]) {
+  const refs = Object.values(GROUPS).flatMap(g => g.refs.filter(r => r.kind === 'fixed'));
+  return new Set(refs.map(r => find(fixed, r)?.id).filter(Boolean).map(id => `fixed:${id}`));
+}
+
+/**
+ * Fixed bills as one line: total left to pay = the bills not yet at $0.00 left.
+ * Bills that sit in a person's buckets are left out of the rows and the total, whichever buckets are showing.
+ */
 export function buildFixedGroup(fixed: BucketSource[], spent: Record<string, number>, adjustments: Record<string, number>): BucketGroup {
-  const rows: BucketRow[] = listForHome(fixed, 'fixed', new Set(), spent, adjustments).map(f => {
+  const rows: BucketRow[] = listForHome(fixed, 'fixed', bucketBillIds(fixed), spent, adjustments).map(f => {
     const adj = adjustments[f.id] || 0, s = spent[f.id] || 0;
     return { id: f.id, name: f.name, kind: 'fixed', budget: (cents(f.budgeted) + cents(adj)) / 100, spent: s, remaining: leftFor(f.budgeted, adj, s) };
   });

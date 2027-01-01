@@ -1,6 +1,6 @@
 /** Daily Goals date math. All dates are 'YYYY-MM-DD' strings in America/New_York. */
 export interface HabitDef {
-  id: string; user_id: string; name: string; kind: 'yes_no' | 'counter' | 'note_log'; target: number;
+  id: string; user_id: string; name: string; kind: 'yes_no' | 'counter' | 'note_log' | 'workout_log'; target: number; sub_target?: number | null;
   period: 'week' | 'month'; section: 'daily' | 'occasional'; sort_order: number; active: boolean; start_date: string;
 }
 export interface HabitLog { habit_id: string; log_date: string; value: number }
@@ -118,4 +118,71 @@ export function nameSuggestions(entries: NoteEntry[], limit = 8) {
     if (out.length >= limit) break;
   }
   return out;
+}
+
+// ---------- Workout log (kind 'workout_log'): typed entries, a total target and a Weightlifting target ----------
+
+export type WorkoutType = 'weightlifting' | 'long_walk' | 'jog' | 'golf' | 'basketball' | 'other';
+export const WORKOUT_TYPES: { id: WorkoutType; label: string }[] = [
+  { id: 'weightlifting', label: 'Weightlifting' }, { id: 'long_walk', label: 'Long walk' }, { id: 'jog', label: 'Jog' },
+  { id: 'golf', label: 'Golf' }, { id: 'basketball', label: 'Basketball' }, { id: 'other', label: 'Other' },
+];
+export const workoutLabel = (t: WorkoutType) => WORKOUT_TYPES.find(x => x.id === t)?.label ?? 'Workout';
+export interface WorkoutEntry { id: string; habit_id: string; entry_date: string; workout_type: WorkoutType; note: string | null }
+
+/** Workout entries as ordinary logs (value = workouts that day), so totals and averages use the shared math. */
+export const workoutsAsLogs = (entries: WorkoutEntry[]): HabitLog[] => notesAsLogs(entries as unknown as NoteEntry[]);
+
+/** First and last day of the week of d, Sunday to Saturday, never crossing Jan 1 (as weekCount). */
+export function weekRange(d: string): [string, string] {
+  const s = weekStart(d);
+  return [maxD(s, yearStart(d)), minD(addDays(s, 6), yearEnd(d))];
+}
+
+/**
+ * A workout goal's week: every workout counts toward the total (typed entries plus earlier plain counts),
+ * Weightlifting also counts toward Lifts, and the goal is met only when both targets are.
+ * `logs` is the merged list (plain logs + workoutsAsLogs).
+ */
+export function workoutWeek(h: Pick<HabitDef, 'id' | 'target' | 'sub_target'>, logs: HabitLog[], entries: WorkoutEntry[], d: string) {
+  const [from, to] = weekRange(d);
+  const mine = entries.filter(e => e.habit_id === h.id && e.entry_date >= from && e.entry_date <= to);
+  const total = weekCount(logs, h.id, d);
+  const lifts = mine.filter(e => e.workout_type === 'weightlifting').length;
+  const target = Number(h.target) || 0, liftTarget = Number(h.sub_target) || 0;
+  const byType = WORKOUT_TYPES.map(t => ({ label: t.label, count: mine.filter(e => e.workout_type === t.id).length })).filter(x => x.count > 0);
+  const untyped = total - mine.length;
+  if (untyped > 0) byType.push({ label: 'Workout', count: untyped });
+  return { total, lifts, target, liftTarget, met: total >= target && lifts >= liftTarget, byType };
+}
+
+/** "Workouts 3/6 · Lifts 2/4" */
+export function workoutSummary(w: { total: number; lifts: number; target: number; liftTarget: number }, sep = ' · ') {
+  return `Workouts ${w.total}/${w.target}${w.liftTarget ? `${sep}Lifts ${w.lifts}/${w.liftTarget}` : ''}`;
+}
+
+/** One line in the workout history. Earlier plain counts show as untyped "Workout" lines with no entry to edit. */
+export interface WorkoutLogItem { id: string; entry_date: string; label: string; note: string | null; entry?: WorkoutEntry }
+
+/** History grouped by week (same weeks as the counts), newest first; earlier plain counts are kept as untyped lines. */
+export function groupWorkoutsByWeek(entries: WorkoutEntry[], plainLogs: HabitLog[], habitId: string) {
+  const items: WorkoutLogItem[] = entries.filter(e => e.habit_id === habitId)
+    .map(e => ({ id: e.id, entry_date: e.entry_date, label: workoutLabel(e.workout_type), note: e.note, entry: e }));
+  for (const l of plainLogs) {
+    if (l.habit_id !== habitId) continue;
+    for (let i = 0; i < (Number(l.value) || 0); i++) items.push({ id: `plain-${l.log_date}-${i}`, entry_date: l.log_date, label: 'Workout', note: null });
+  }
+  items.sort((a, b) => (a.entry_date < b.entry_date ? 1 : a.entry_date > b.entry_date ? -1 : 0));
+  const groups: { week: string; label: string; items: WorkoutLogItem[]; lifts: number }[] = [];
+  for (const it of items) {
+    const week = weekRange(it.entry_date)[0];
+    let g = groups[groups.length - 1];
+    if (!g || g.week !== week) {
+      g = { week, label: `Week of ${new Date(week + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}`, items: [], lifts: 0 };
+      groups.push(g);
+    }
+    g.items.push(it);
+    if (it.entry?.workout_type === 'weightlifting') g.lifts++;
+  }
+  return groups;
 }
