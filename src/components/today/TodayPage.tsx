@@ -40,6 +40,19 @@ function FocusList({ brief, onToggle }: { brief: MorningBrief; onToggle?: (title
   );
 }
 
+function PastFocusList({ brief }: { brief: MorningBrief }) {
+  return (
+    <ul className="list-disc space-y-2 pl-5">
+      {brief.focus.map((f, i) => (
+        <li key={`${i}:${f.title}`} className="pl-1 text-[15px] leading-snug text-foreground break-words">
+          {f.title}
+          {f.note && <span className="mt-0.5 block text-[13px] text-muted-foreground break-words">{f.note}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** News grouped by category. With `limit`, the rest waits behind "More news (N)" and opens in place. */
 function NewsList({ brief, limit }: { brief: MorningBrief; limit?: number }) {
   const [open, setOpen] = useState(false);
@@ -195,7 +208,6 @@ export function TodayPage({ unassignedCount, overBuckets, onOpen, today = nyToda
                       <span className="block text-[11px] text-muted-foreground">{fmtDay(b.brief_date)}</span>
                       <span className="block text-sm font-medium text-foreground break-words">{b.title}</span>
                     </span>
-                    {b.focus.length > 0 && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{focusDoneCount(b)}/{b.focus.length} done</span>}
                     <ChevronRight size={16} className="shrink-0 text-muted-foreground" />
                   </button>
                 </li>
@@ -217,7 +229,7 @@ export function TodayPage({ unassignedCount, overBuckets, onOpen, today = nyToda
               {pastDay.focus.length > 0 && (
                 <div className="mt-4">
                   <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Focus</h3>
-                  <FocusList brief={pastDay} />
+                  <PastFocusList brief={pastDay} />
                 </div>
               )}
               {pastDay.news.length > 0 && (

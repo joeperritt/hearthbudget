@@ -175,17 +175,20 @@ describe('the Today screen', () => {
     fireEvent.click(screen.getByRole('button', { name: /Sunday brief/ }));
     expect(within(await screen.findByRole('dialog')).getByText(/Hydrate is/)).toBeInTheDocument();
   });
-  it('lists past days newest first and opens one read only', async () => {
+  it('lists past days without done counts and opens focus as plain bullets', async () => {
     db.tables.morning_briefs = [structured, monday, sunday];
     page();
     const past = await screen.findByRole('region', { name: 'Past days' });
     expect(within(past).getAllByRole('button').map(b => b.textContent)).toEqual([expect.stringContaining('Monday plan'), expect.stringContaining('Sunday brief')]);
-    expect(within(past).getByText('1/2 done')).toBeInTheDocument();
+    expect(within(past).queryByText(/\d+\/\d+ done/)).toBeNull();
     fireEvent.click(within(past).getByRole('button', { name: /Monday plan/ }));
     const sheet = await screen.findByRole('dialog');
-    expect(within(sheet).getByText('Send invoices').className).toMatch(/line-through/);
+    expect(within(sheet).getByText('Send invoices').className).not.toMatch(/line-through/);
+    expect(within(sheet).getByText('Send invoices').closest('ul')).toHaveClass('list-disc');
     expect(within(sheet).getByRole('link', { name: /Monday story/ })).toBeInTheDocument();
     expect(within(sheet).queryByRole('checkbox')).toBeNull();
+    expect(within(sheet).queryByRole('img', { name: /^(Done|Not done)$/ })).toBeNull();
+    expect(within(sheet).queryByText(/\d+\/\d+ done|\d+ of \d+ done/)).toBeNull();
     expect(db.rpc).toEqual([]);
   });
   it('with no brief yet shows the empty note and still Schedule, To do and Perritt check', async () => {
