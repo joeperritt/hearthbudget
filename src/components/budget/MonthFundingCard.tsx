@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Landmark, Plus, X } from 'lucide-react';
 import { BankCheckSheet } from './BankCheckSheet';
 import { useMonthFunding } from '@/hooks/useMonthFunding';
-import { applyBankCheck, cents, checkKind, fmtMoney, fundingTotals, monthName, netAfterLine, parseMoney } from '@/lib/monthFunding';
+import { applyBankCheck, cents, checkKind, fmtMoney, fundingTotals, leftInSavingsLine, monthName, parseMoney } from '@/lib/monthFunding';
 
 const plain = (n: number) => new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
 const heading = 'text-xs font-semibold text-muted-foreground uppercase tracking-wider';
@@ -42,7 +42,7 @@ export function MonthFundingCard({ planMonth, householdId, budgetTotal, breakdow
   const { loading, funding, rows, incomeMonth, update, flush, trackerAmount, loadCheck } = useMonthFunding(planMonth, householdId);
   const [checking, setChecking] = useState(false);
   const total = cents(budgetTotal);
-  const { totalNet, netAfter, move, transferNeeded } = fundingTotals(rows, funding, total);
+  const { totalNet, leftInSavings, move, transferNeeded } = fundingTotals(rows, funding, total);
   const transferReady = funding.checking_balance !== null || funding.credit_card_due !== null;
   const setNet = (name: string, n: number | null) => {
     const next = { ...funding.net_income };
@@ -140,16 +140,6 @@ export function MonthFundingCard({ planMonth, householdId, budgetTotal, breakdow
         </div>
       </section>
 
-      <section aria-label="Net after budget" className="border-t border-border pt-4">
-        <div className={row}>
-          <h2 className={heading}>Net after budget</h2>
-          <span data-testid="net-after" className={`text-lg font-bold tabular-nums ${netAfter >= 0 ? 'text-green-600 dark:text-green-400' : 'text-destructive'}`}>
-            {netAfter < 0 ? '-' : ''}{fmtMoney(Math.abs(netAfter))}
-          </span>
-        </div>
-        <p className={`mt-1 text-sm ${netAfter >= 0 ? 'text-green-600 dark:text-green-400' : 'text-destructive'}`}>{netAfterLine(netAfter)}</p>
-      </section>
-
       <section aria-label="1st of the month transfer" className="border-t border-border pt-4">
         <h2 className={heading}>1st of the month transfer</h2>
         <div className="mt-3 space-y-2">
@@ -171,6 +161,20 @@ export function MonthFundingCard({ planMonth, householdId, budgetTotal, breakdow
               : <p data-testid="move-to-checking" className="font-display text-2xl font-bold text-foreground">No transfer needed</p>}
           <p className="mt-1 text-xs text-muted-foreground">Credit card due + total budget − checking balance</p>
         </div>
+      </section>
+
+      <section aria-label="Left in savings" className="border-t border-border pt-4">
+        <div className={row}>
+          <h2 className={heading}>Left in savings</h2>
+          {leftInSavings !== null && (
+            <span data-testid="left-in-savings" className={`text-lg font-bold tabular-nums ${leftInSavings >= 0 ? 'text-green-600 dark:text-green-400' : 'text-destructive'}`}>
+              {leftInSavings < 0 ? '-' : ''}{fmtMoney(Math.abs(leftInSavings))}
+            </span>
+          )}
+        </div>
+        <p className={`mt-1 text-sm ${leftInSavings === null ? 'text-muted-foreground' : leftInSavings >= 0 ? 'text-green-600 dark:text-green-400' : 'text-destructive'}`}>
+          {leftInSavings === null ? "Enter checking and card balances to see what's left" : leftInSavingsLine(leftInSavings)}
+        </p>
       </section>
     </div>
   );

@@ -80,14 +80,16 @@ export function netRows(list: IncomeSource[], funding: Funding, auto: (s: Income
 
 export function fundingTotals(rows: NetRow[], funding: Funding, budgetTotal: number) {
   const totalNet = cents(rows.reduce((t, r) => t + r.amount, 0) + funding.one_offs.reduce((t, o) => t + (o.amount ?? 0), 0));
-  const netAfter = cents(totalNet - budgetTotal);
   const move = cents((funding.credit_card_due ?? 0) + budgetTotal - (funding.checking_balance ?? 0));
-  return { totalNet, netAfter, move, transferNeeded: move > 0 };
+  const balancesReady = funding.checking_balance !== null && funding.credit_card_due !== null;
+  const actualTransfer = Math.max(0, move);
+  const leftInSavings = balancesReady ? cents(totalNet - actualTransfer) : null;
+  return { totalNet, leftInSavings, move, transferNeeded: move > 0 };
 }
 
-export const netAfterLine = (netAfter: number) => netAfter >= 0
-  ? `${fmtMoney(netAfter)} extra stays in savings`
-  : `Budget is ${fmtMoney(-netAfter)} more than last month's income`;
+export const leftInSavingsLine = (leftInSavings: number) => leftInSavings >= 0
+  ? `${fmtMoney(leftInSavings)} stays in savings after the transfer`
+  : `Transfer is ${fmtMoney(-leftInSavings)} more than last month's income`;
 
 /* ---------- "Check against bank": what actually landed in checking for the income month ---------- */
 export interface CheckTx { id: string; date: string; description: string; amount: number; account: string }

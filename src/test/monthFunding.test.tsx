@@ -42,7 +42,7 @@ vi.mock('@/integrations/supabase/client', () => {
 });
 
 import { MonthFundingCard } from '@/components/budget/MonthFundingCard';
-import { bankAmount, bankCheck, fundingTotals, incomeMonthOf, netAfterLine, netRows, planSources, EMPTY_FUNDING, IncomeSource } from '@/lib/monthFunding';
+import { bankAmount, bankCheck, fundingTotals, incomeMonthOf, leftInSavingsLine, netRows, planSources, EMPTY_FUNDING, IncomeSource } from '@/lib/monthFunding';
 import { planNetTakeHome } from '@/lib/monthFundingData';
 
 const src = (id: string, name: string, sort_order: number, bank = false): IncomeSource & { household_id: string } =>
@@ -180,22 +180,52 @@ describe('totals', () => {
     expect(await screen.findByTestId('budget-total')).toHaveTextContent('$12,000.00');
     expect(within(screen.getByRole('region', { name: 'Budget' })).getByText('Total budget for January')).toBeInTheDocument();
   });
-  it('net after budget is green with the savings line when positive', async () => {
+  it('Left in savings = Total net take home − Move to checking, with no transfer counted as zero', () => {
+    const f = {
+      ...EMPTY_FUNDING,
+      net_income: { 'Joe Blackbridge W2': 33760.78, 'Katie Blackbridge W2': 455.85, 'Joe Blackbridge Distributions': 8000 },
+      checking_balance: 1956.49,
+      credit_card_due: 20000,
+    };
+    expect(fundingTotals(netRows(SOURCES, f, s => (s.bank_match ? 1492.31 : null)), f, BUDGET)).toMatchObject({
+      totalNet: 43708.94, move: 30043.51, leftInSavings: 13665.43,
+    });
+    const noTransfer = { ...f, checking_balance: 12500, credit_card_due: 500 };
+    expect(fundingTotals(rows({}), noTransfer, BUDGET)).toMatchObject({ move: 0, transferNeeded: false, leftInSavings: 1492.31 });
+  });
+  it('Left in savings is green with the after-transfer line when positive', async () => {
     card('2027-01');
     await screen.findByLabelText('Joe Blackbridge W2 net');
     type('Joe Blackbridge W2 net', '11000');
-    await waitFor(() => expect(screen.getByTestId('net-after').textContent).toBe('$492.31'));
-    expect(screen.getByTestId('net-after').className).toMatch(/green/);
-    expect(screen.getByText('$492.31 extra stays in savings')).toBeInTheDocument();
+    type('Checking balance', '10000');
+    type('Credit card due', '0');
+    await waitFor(() => expect(screen.getByTestId('left-in-savings').textContent).toBe('$10,492.31'));
+    expect(screen.getByTestId('left-in-savings').className).toMatch(/green/);
+    expect(screen.getByText('$10,492.31 stays in savings after the transfer')).toBeInTheDocument();
   });
-  it('net after budget is red with the shortfall line when negative', async () => {
+  it('Left in savings is red with the transfer shortfall line when negative', async () => {
     card('2027-01');
     await screen.findByLabelText('Joe Blackbridge W2 net');
     type('Joe Blackbridge W2 net', '10000');
-    await waitFor(() => expect(screen.getByTestId('net-after').textContent).toBe('-$507.69'));
-    expect(screen.getByTestId('net-after').className).toMatch(/destructive/);
-    expect(screen.getByText("Budget is $507.69 more than last month's income")).toBeInTheDocument();
-    expect(netAfterLine(0)).toBe('$0.00 extra stays in savings');
+    type('Checking balance', '0');
+    type('Credit card due', '0');
+    await waitFor(() => expect(screen.getByTestId('left-in-savings').textContent).toBe('-$507.69'));
+    expect(screen.getByTestId('left-in-savings').className).toMatch(/destructive/);
+    expect(screen.getByText("Transfer is $507.69 more than last month's income")).toBeInTheDocument();
+    expect(leftInSavingsLine(0)).toBe('$0.00 stays in savings after the transfer');
+  });
+  it('Left in savings waits for both checking and credit card balances', async () => {
+    card('2027-01');
+    await screen.findByLabelText('Checking balance');
+    const message = "Enter checking and card balances to see what's left";
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.queryByTestId('left-in-savings')).toBeNull();
+    type('Checking balance', '2100');
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.queryByTestId('left-in-savings')).toBeNull();
+    type('Credit card due', '6400.25');
+    expect(screen.getByTestId('left-in-savings').textContent).toBe('-$14,807.94');
+    expect(screen.queryByText(message)).toBeNull();
   });
   it('Move to checking = credit card due + total budget − checking balance, saved per plan month', async () => {
     card('2027-01');
@@ -266,7 +296,7 @@ describe('Check against bank', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Use bank amounts' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByTestId('total-net').textContent).toBe('$43,708.94');
-    expect(screen.getByTestId('net-after').textContent).toBe('$31,708.94');
+    expect(screen.getByTestId('left-in-savings').textContent).toBe('$27,408.69');
     expect(screen.getByTestId('move-to-checking').textContent).toBe('$16,300.25');
     expect((screen.getByLabelText('Joe Blackbridge W2 net') as HTMLInputElement).value).toBe('33,760.78');
     expect(screen.getAllByText('from bank')).toHaveLength(3);
