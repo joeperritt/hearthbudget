@@ -199,9 +199,11 @@ export type Database = {
       }
       budget_month_funding: {
         Row: {
+          bank_sources: NonNullable<Json>
           checking_balance: number | null
           created_at: string
           credit_card_due: number | null
+          excluded_deposits: NonNullable<Json>
           household_id: string
           id: string
           month: string
@@ -211,9 +213,11 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          bank_sources?: NonNullable<Json>
           checking_balance?: number | null
           created_at?: string
           credit_card_due?: number | null
+          excluded_deposits?: NonNullable<Json>
           household_id: string
           id?: string
           month: string
@@ -222,9 +226,11 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          bank_sources?: NonNullable<Json>
           checking_balance?: number | null
           created_at?: string
           credit_card_due?: number | null
+          excluded_deposits?: NonNullable<Json>
           household_id?: string
           id?: string
           month?: string

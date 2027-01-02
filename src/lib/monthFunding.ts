@@ -5,12 +5,18 @@
  * 2717 income tracker (which holds gross and is only read here).
  */
 export interface IncomeSource { id: string; year: number; name: string; sort_order: number; bank_match?: string | null; bank_account?: string | null }
-export interface IncomeEntry { id: string; source_id: string; month: number }
+export interface IncomeEntry { id: string; source_id: string; month: number; amount?: number | null }
 export interface IncomeDeposit { entry_id: string; amount: number; source?: string | null; skipped?: boolean | null }
 export interface BankTx { date: string; description: string; amount: number; account: string }
 export interface OneOff { id: string; name: string; amount: number | null }
-export interface Funding { net_income: Record<string, number>; one_offs: OneOff[]; checking_balance: number | null; credit_card_due: number | null }
-export const EMPTY_FUNDING: Funding = { net_income: {}, one_offs: [], checking_balance: null, credit_card_due: null };
+export interface Funding {
+  net_income: Record<string, number>; one_offs: OneOff[]; checking_balance: number | null; credit_card_due: number | null;
+  /** Transaction ids left out of the bank check (one-offs). */
+  excluded_deposits: string[];
+  /** Source names whose amount was filled in by "Use bank amounts". */
+  bank_sources: string[];
+}
+export const EMPTY_FUNDING: Funding = { net_income: {}, one_offs: [], checking_balance: null, credit_card_due: null, excluded_deposits: [], bank_sources: [] };
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const cents = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -39,7 +45,7 @@ export function planSources(sources: IncomeSource[], year: number): IncomeSource
   return sources.filter(s => s.year === pick).sort((a, b) => a.sort_order - b.sort_order);
 }
 
-const payDate = (t: BankTx) => {
+const payDate = (t: { date: string; description: string }) => {
   const m = /PAYROLL (\d{2})(\d{2})(\d{2})/.exec(t.description);
   return m ? `20${m[1]}-${m[2]}-${m[3]}` : t.date;
 };
@@ -82,3 +88,65 @@ export function fundingTotals(rows: NetRow[], funding: Funding, budgetTotal: num
 export const netAfterLine = (netAfter: number) => netAfter >= 0
   ? `${fmtMoney(netAfter)} extra stays in savings`
   : `Budget is ${fmtMoney(-netAfter)} more than last month's income`;
+
+/* ---------- "Check against bank": what actually landed in checking for the income month ---------- */
+export interface CheckTx { id: string; date: string; description: string; amount: number; account: string }
+interface CheckRule { match?: string; under?: number; atLeast?: number; tracker?: boolean }
+export const CHECK_ACCOUNT = 'checking';
+const BLACKBRIDGE = 'BLACKBRIDGE FINA PAYROLL';
+/** Both Blackbridge paychecks share one bank description; Katie's are the ones under $2,000. */
+export const W2_SPLIT = 2000;
+export const CHECK_RULES: Record<string, CheckRule> = {
+  'katie barre3': { match: 'BARRE COLUMBIA L PAYROLL' },
+  'katie blackbridge w2': { match: BLACKBRIDGE, under: W2_SPLIT },
+  'joe blackbridge w2': { match: BLACKBRIDGE, atLeast: W2_SPLIT },
+  // Distributions don't come through checking: the income tracker's amount is used instead.
+  'joe blackbridge distributions': { tracker: true },
+};
+export const CHECK_MATCHES = [...new Set(Object.values(CHECK_RULES).map(r => r.match).filter(Boolean))] as string[];
+export const checkKind = (name: string): 'bank' | 'tracker' | null => {
+  const r = CHECK_RULES[name.trim().toLowerCase()];
+  return r ? (r.tracker ? 'tracker' : 'bank') : null;
+};
+
+export interface CheckDeposit { id: string; date: string; amount: number; included: boolean }
+export interface CheckRow { name: string; kind: 'bank' | 'tracker'; typed: number | null; deposits: CheckDeposit[]; total: number | null; diff: number | null }
+
+/** One row per source that has a rule: typed vs bank (or tracker), with each deposit and whether it counts. A null total means nothing to use. */
+export function bankCheck(rows: NetRow[], txs: CheckTx[], excluded: string[], incomeMonth: string, tracker: (name: string) => number | null): CheckRow[] {
+  const out: CheckRow[] = [];
+  for (const r of rows) {
+    const rule = CHECK_RULES[r.name.trim().toLowerCase()];
+    if (!rule) continue;
+    const typed = r.typed ?? r.auto;
+    let total: number | null; let deposits: CheckDeposit[] = [];
+    if (rule.tracker) {
+      const t = tracker(r.name);
+      total = t !== null && t > 0 ? cents(t) : null;
+    } else {
+      const match = rule.match!.toLowerCase();
+      deposits = txs
+        .filter(t => t.account === CHECK_ACCOUNT && Number(t.amount) < 0 && t.description.toLowerCase().startsWith(match) && payDate(t).startsWith(incomeMonth))
+        .map(t => ({ id: t.id, date: payDate(t), amount: cents(Math.abs(Number(t.amount))), included: !excluded.includes(t.id) }))
+        .filter(d => (rule.under === undefined || d.amount < rule.under) && (rule.atLeast === undefined || d.amount >= rule.atLeast))
+        .sort((a, b) => a.date.localeCompare(b.date) || a.amount - b.amount);
+      total = deposits.length ? cents(deposits.filter(d => d.included).reduce((t, d) => t + d.amount, 0)) : null;
+    }
+    out.push({ name: r.name, kind: rule.tracker ? 'tracker' : 'bank', typed, deposits, total, diff: total !== null && typed !== null ? cents(total - typed) : null });
+  }
+  return out;
+}
+
+/** "Use bank amounts": the checked totals replace the typed figures; sources with nothing to use keep what was typed. */
+export function applyBankCheck(funding: Funding, check: CheckRow[], rows: NetRow[]): Pick<Funding, 'net_income' | 'bank_sources'> {
+  const net = { ...funding.net_income };
+  const marks = new Set(funding.bank_sources);
+  for (const c of check) {
+    if (c.total === null) continue;
+    const r = rows.find(x => x.name === c.name);
+    // A source that already fills in from the bank with the same amount just goes back to doing that.
+    if (r?.bank && r.auto === c.total) delete net[c.name]; else net[c.name] = c.total;
+    marks.add(c.name);
+  }
+  return { net_income: net, bank_sources: [...marks] };
+}

@@ -83,8 +83,9 @@ export function BudgetTabView({
     [fixedExpenses, viewMonthKey, monthAmountOverrides],
   );
 
-  // The saved average take-home still feeds the budget analyzer and builder; it is no longer edited here.
-  const totalTakeHome = (parseFloat(planningData.netIncome || '') || 0) + (parseFloat(planningData.katieNetIncome || '') || 0);
+  // The analyzer and builder use the plan month's Total net take home, reported by the funding card below.
+  const [planNet, setPlanNet] = useState<{ month: string; total: number } | null>(null);
+  const totalTakeHome = planNet?.month === viewMonthKey ? planNet.total : 0;
 
   // Breakdown by group — mirrors SettingsView footer logic so users see the
   // same numbers in both places.
@@ -181,6 +182,7 @@ export function BudgetTabView({
             { label: 'Tithe/Giving', amount: titheTotal },
           ]}
           readOnly={isPastMonth}
+          onTotalNet={total => setPlanNet({ month: viewMonthKey, total })}
         />
       </div>
 

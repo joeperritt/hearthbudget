@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Landmark, Plus, X } from 'lucide-react';
+import { BankCheckSheet } from './BankCheckSheet';
 import { useMonthFunding } from '@/hooks/useMonthFunding';
-import { cents, fmtMoney, fundingTotals, monthName, netAfterLine, parseMoney } from '@/lib/monthFunding';
+import { applyBankCheck, cents, checkKind, fmtMoney, fundingTotals, monthName, netAfterLine, parseMoney } from '@/lib/monthFunding';
 
 const plain = (n: number) => new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
 const heading = 'text-xs font-semibold text-muted-foreground uppercase tracking-wider';
@@ -32,19 +33,25 @@ interface Props {
   /** The groups that add up to the budget total, as the page already shows them. */
   breakdown: { label: string; amount: number }[];
   readOnly?: boolean;
+  /** Reports the month's Total net take home once it is loaded, and whenever it changes. */
+  onTotalNet?: (total: number) => void;
 }
 
 /** Top of a month's plan: last month's net income, the budget it funds, what is left, and the 1st-of-the-month transfer. */
-export function MonthFundingCard({ planMonth, householdId, budgetTotal, breakdown, readOnly }: Props) {
-  const { loading, funding, rows, incomeMonth, update, flush } = useMonthFunding(planMonth, householdId);
+export function MonthFundingCard({ planMonth, householdId, budgetTotal, breakdown, readOnly, onTotalNet }: Props) {
+  const { loading, funding, rows, incomeMonth, update, flush, trackerAmount, loadCheck } = useMonthFunding(planMonth, householdId);
+  const [checking, setChecking] = useState(false);
   const total = cents(budgetTotal);
   const { totalNet, netAfter, move, transferNeeded } = fundingTotals(rows, funding, total);
   const transferReady = funding.checking_balance !== null || funding.credit_card_due !== null;
   const setNet = (name: string, n: number | null) => {
     const next = { ...funding.net_income };
     if (n === null) delete next[name]; else next[name] = n;
-    update({ net_income: next });
+    // Typing over an amount means it no longer comes from the bank.
+    update({ net_income: next, bank_sources: funding.bank_sources.filter(x => x !== name) });
   };
+  useEffect(() => { if (!loading) onTotalNet?.(totalNet); }, [loading, totalNet]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fromBank = (name: string) => funding.bank_sources.includes(name);
   const setOneOff = (id: string, patch: { name?: string; amount?: number | null }) =>
     update({ one_offs: funding.one_offs.map(o => (o.id === id ? { ...o, ...patch } : o)) });
   const row = 'flex items-center justify-between gap-3';
@@ -61,7 +68,9 @@ export function MonthFundingCard({ planMonth, householdId, budgetTotal, breakdow
             <div key={r.name} className={row}>
               <span className="min-w-0 text-sm text-foreground">
                 <span className="block break-words">{r.name}</span>
-                {r.bank && (
+                {fromBank(r.name) && (r.typed !== null || r.bank)
+                  ? <span className="mt-0.5 block text-xs text-muted-foreground">{checkKind(r.name) === 'tracker' ? 'from Income tracker' : 'from bank'}</span>
+                  : r.bank && (
                   <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                     {r.typed === null
                       ? <span>{r.auto === null ? 'from bank · no paychecks yet' : 'from bank'}</span>
@@ -98,12 +107,22 @@ export function MonthFundingCard({ planMonth, householdId, budgetTotal, breakdow
               <Plus size={14} /> Add income
             </button>
           )}
+          {!readOnly && rows.some(r => checkKind(r.name)) && (
+            <button type="button" className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-border py-2 text-sm font-medium text-foreground active:scale-[0.99] transition-transform"
+              onClick={() => { flush(); setChecking(true); }}>
+              <Landmark size={14} /> Check against bank
+            </button>
+          )}
         </div>
         <div className={`${row} mt-3 border-t border-border pt-3`}>
           <span className="text-sm font-bold text-foreground">Total net take home</span>
           <span data-testid="total-net" className="text-base font-bold tabular-nums text-foreground">{fmtMoney(totalNet)}</span>
         </div>
       </section>
+      <BankCheckSheet open={checking} incomeMonth={incomeMonth} rows={rows} excluded={funding.excluded_deposits} trackerAmount={trackerAmount} loadCheck={loadCheck}
+        onExclude={ids => update({ excluded_deposits: ids })}
+        onUse={check => { update(applyBankCheck(funding, check, rows)); flush(); setChecking(false); }}
+        onClose={() => setChecking(false)} />
 
       <section aria-label="Budget" className="border-t border-border pt-4">
         <h2 className={heading}>Budget</h2>

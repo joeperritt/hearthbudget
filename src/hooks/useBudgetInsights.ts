@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
+import { planNetTakeHome } from '@/lib/monthFundingData';
 import { supabase } from '@/integrations/supabase/client';
 import { BudgetCategory, FixedExpense, GIVING_VARIABLE_CATEGORY, Transaction } from '@/types/budget';
 import { differenceInDays, startOfMonth, addMonths, format } from 'date-fns';
@@ -189,7 +190,8 @@ async function buildBudgetSummary(
   }
 
   const incomeMode = planningData.incomeMode || 'net';
-  const netIncome = parseFloat(planningData.netIncome || '0') || 0;
+  // The plan month's Total net take home from Budget Setup (the old saved average is no longer used).
+  const netIncome = householdId ? await planNetTakeHome(activeMonth, householdId).catch(() => 0) : 0;
   const incomeTypeVal = planningData.incomeType || 'w2';
   const filingStatusVal = planningData.filingStatus || 'single';
   const stateCodeVal = planningData.stateCode || '';

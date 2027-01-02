@@ -225,6 +225,13 @@
       "when": 1798853824083,
       "tag": "0031_budget_month_funding",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798854581605,
+      "tag": "0032_month_funding_bank_check",
+      "breakpoints": true
     }
   ]
 }

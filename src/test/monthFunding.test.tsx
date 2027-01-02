@@ -16,6 +16,10 @@ vi.mock('@/integrations/supabase/client', () => {
       gte: (c: string, v: any) => (filters.push(r => r[c] >= v), q),
       lte: (c: string, v: any) => (filters.push(r => r[c] <= v), q),
       ilike: (c: string, v: string) => (filters.push(r => String(r[c]).toLowerCase().startsWith(v.replace('%', '').toLowerCase())), q),
+      or: (expr: string) => {
+        const starts = expr.split(',').map(x => x.replace('description.ilike.', '').replace('%', '').toLowerCase());
+        return (filters.push(r => starts.some(x => String(r.description).toLowerCase().startsWith(x))), q);
+      },
       maybeSingle: () => (single = true, q),
       upsert: (row: any) => {
         db.writes.push({ table, op: 'upsert', row });
@@ -38,7 +42,8 @@ vi.mock('@/integrations/supabase/client', () => {
 });
 
 import { MonthFundingCard } from '@/components/budget/MonthFundingCard';
-import { bankAmount, fundingTotals, incomeMonthOf, netAfterLine, netRows, planSources, EMPTY_FUNDING, IncomeSource } from '@/lib/monthFunding';
+import { bankAmount, bankCheck, fundingTotals, incomeMonthOf, netAfterLine, netRows, planSources, EMPTY_FUNDING, IncomeSource } from '@/lib/monthFunding';
+import { planNetTakeHome } from '@/lib/monthFundingData';
 
 const src = (id: string, name: string, sort_order: number, bank = false): IncomeSource & { household_id: string } =>
   ({ id, year: 2026, name, sort_order, household_id: HH, bank_match: bank ? 'BARRE COLUMBIA L PAYROLL' : null, bank_account: bank ? 'checking' : null });
@@ -54,7 +59,7 @@ beforeEach(() => {
   db.tables = {
     income_sources: [...SOURCES],
     // The tracker holds gross for Joe; those amounts must never show up here.
-    income_entries: [{ id: 'e12', source_id: 'b3', month: 12, amount: 1492.31 }, { id: 'e11', source_id: 'b3', month: 11, amount: 1999.05 }, { id: 'g12', source_id: 'jw', month: 12, amount: 55231.75 }],
+    income_entries: [{ id: 'd12', source_id: 'jd', month: 12, amount: 8000 }, { id: 'e12', source_id: 'b3', month: 12, amount: 1492.31 }, { id: 'e11', source_id: 'b3', month: 11, amount: 1999.05 }, { id: 'g12', source_id: 'jw', month: 12, amount: 55231.75 }],
     income_deposits: [
       { entry_id: 'e12', amount: 1021.13, source: 'bank', skipped: false }, { entry_id: 'e12', amount: 471.18, source: 'bank', skipped: false },
       { entry_id: 'e12', amount: 300, source: 'bank', skipped: true }, { entry_id: 'e12', amount: 50, source: 'manual', skipped: false },
@@ -63,8 +68,15 @@ beforeEach(() => {
     transactions: [
       { date: '2027-01-15', description: 'BARRE COLUMBIA L PAYROLL 270115 1S86 PERRITT,KATHERINE', amount: -1000.5, account: 'checking' },
       { date: '2027-02-01', description: 'BARRE COLUMBIA L PAYROLL 270129 2S86 PERRITT,KATHERINE', amount: -400, account: 'checking' },
-      { date: '2027-01-04', description: 'BARRE COLUMBIA L PAYROLL 261231 3S86 PERRITT,KATHERINE', amount: -471.18, account: 'checking' },
       { date: '2027-01-20', description: 'COFFEE', amount: 9, account: 'checking' },
+      // December, as it really landed in checking.
+      { id: 't-b1', date: '2026-12-15', description: 'BARRE COLUMBIA L PAYROLL 261215 9S86 PERRITT,KATHERINE', amount: -1021.13, account: 'checking' },
+      { id: 't-b2', date: '2026-12-31', description: 'BARRE COLUMBIA L PAYROLL 261231 3S86 PERRITT,KATHERINE', amount: -471.18, account: 'checking' },
+      { id: 't-reimb', date: '2026-12-29', description: 'BLACKBRIDGE FINA PAYROLL 261229 0182 JOE PERRITT', amount: -8000, account: 'checking' },
+      { id: 't-joe', date: '2026-12-30', description: 'BLACKBRIDGE FINA PAYROLL 261230 0182 JOE PERRITT', amount: -33760.78, account: 'checking' },
+      { id: 't-katie', date: '2026-12-30', description: 'BLACKBRIDGE FINA PAYROLL 261230 0182 KATHERINE PERRITT', amount: -455.85, account: 'checking' },
+      { id: 't-nov', date: '2026-11-30', description: 'BLACKBRIDGE FINA PAYROLL 261130 0182 JOE PERRITT', amount: -20891.74, account: 'checking' },
+      { id: 't-card', date: '2026-12-30', description: 'BLACKBRIDGE FINA PAYROLL 261230 0182 JOE PERRITT', amount: -5000, account: 'joe-amex' },
     ],
     budget_month_funding: [],
   };
@@ -203,5 +215,113 @@ describe('totals', () => {
     type('Checking balance', '20000');
     type('Credit card due', '500');
     expect(screen.getByTestId('move-to-checking').textContent).toBe('No transfer needed');
+  });
+});
+
+describe('Check against bank', () => {
+  const region = (name: string) => within(screen.getByRole('dialog')).getByRole('region', { name });
+  const open = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Check against bank' }));
+    await within(await screen.findByRole('dialog')).findByRole('region', { name: 'Joe Blackbridge W2' });
+  };
+  const onlyFunding = () => expect(new Set(db.writes.map(w => w.table))).toEqual(new Set(['budget_month_funding']));
+
+  it('splits the shared Blackbridge paychecks at $2,000: under is Katie, $2,000 or more is Joe', () => {
+    const tx = (id: string, amount: number) => ({ id, date: '2026-12-30', description: 'BLACKBRIDGE FINA PAYROLL 261230 X', amount: -amount, account: 'checking' });
+    const c = bankCheck(netRows(SOURCES, EMPTY_FUNDING, () => null), [tx('a', 1999.99), tx('b', 2000), tx('c', 455.85)], [], '2026-12', () => null);
+    expect(c.find(x => x.name === 'Katie Blackbridge W2')).toMatchObject({ total: 2455.84, deposits: [{ id: 'c' }, { id: 'a' }] });
+    expect(c.find(x => x.name === 'Joe Blackbridge W2')).toMatchObject({ total: 2000, deposits: [{ id: 'b' }] });
+  });
+
+  it('shows typed, bank and difference with each deposit; leaving one out is remembered; Use bank amounts updates the totals', async () => {
+    const first = card('2027-01');
+    await waitFor(() => expect(screen.getByTestId('total-net').textContent).toBe('$1,492.31'));
+    type('Joe Blackbridge W2 net', '30000');
+    type('Katie Blackbridge W2 net', '500');
+    type('Joe Blackbridge Distributions net', '7000');
+    type('Checking balance', '2100');
+    type('Credit card due', '6400.25');
+    await open();
+
+    const joe = region('Joe Blackbridge W2');
+    expect(within(joe).getByTestId('typed').textContent).toBe('$30,000.00');
+    expect(within(joe).getByTestId('bank').textContent).toBe('$41,760.78');
+    expect(within(joe).getByTestId('diff').textContent).toBe('+$11,760.78');
+    // Only December checking deposits: not November's, not another account's.
+    expect(within(joe).getAllByRole('checkbox')).toHaveLength(2);
+    fireEvent.click(within(joe).getByRole('checkbox', { name: 'Dec 29, 2026 $8,000.00' }));
+    expect(within(joe).getByTestId('bank').textContent).toBe('$33,760.78');
+    expect(within(joe).getByTestId('diff').textContent).toBe('+$3,760.78');
+    await waitFor(() => expect(saved('2027-01')?.excluded_deposits).toEqual(['t-reimb']));
+
+    expect(within(region('Katie Blackbridge W2')).getByTestId('bank').textContent).toBe('$455.85');
+    expect(within(region('Katie Blackbridge W2')).getByTestId('diff').textContent).toBe('-$44.15');
+    expect(within(region('Katie Barre3')).getByTestId('bank').textContent).toBe('$1,492.31');
+    const dist = region('Joe Blackbridge Distributions');
+    expect(within(dist).getByText('Tracker')).toBeInTheDocument();
+    expect(within(dist).getByTestId('bank').textContent).toBe('$8,000.00');
+
+    // Nothing typed has changed yet.
+    expect(screen.getByTestId('total-net').textContent).toBe('$38,992.31');
+    fireEvent.click(screen.getByRole('button', { name: 'Use bank amounts' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByTestId('total-net').textContent).toBe('$43,708.94');
+    expect(screen.getByTestId('net-after').textContent).toBe('$31,708.94');
+    expect(screen.getByTestId('move-to-checking').textContent).toBe('$16,300.25');
+    expect((screen.getByLabelText('Joe Blackbridge W2 net') as HTMLInputElement).value).toBe('33,760.78');
+    expect(screen.getAllByText('from bank')).toHaveLength(3);
+    expect(screen.getByText('from Income tracker')).toBeInTheDocument();
+    await waitFor(() => expect(saved('2027-01')?.net_income).toEqual({ 'Joe Blackbridge W2': 33760.78, 'Katie Blackbridge W2': 455.85, 'Joe Blackbridge Distributions': 8000 }));
+    onlyFunding();
+
+    // Typing over a bank amount drops its label.
+    type('Katie Blackbridge W2 net', '460');
+    expect(screen.getAllByText('from bank')).toHaveLength(2);
+    await waitFor(() => expect(saved('2027-01')?.bank_sources).not.toContain('Katie Blackbridge W2'));
+    first.unmount();
+
+    // Next time the reimbursement is still left out.
+    card('2027-01');
+    await open();
+    expect(within(region('Joe Blackbridge W2')).getByRole('checkbox', { name: 'Dec 29, 2026 $8,000.00' })).not.toBeChecked();
+    expect(within(region('Joe Blackbridge W2')).getByTestId('bank').textContent).toBe('$33,760.78');
+    onlyFunding();
+    expect(db.tables.transactions.find(t => t.id === 't-reimb').amount).toBe(-8000);
+    expect(db.tables.income_entries.find(e => e.id === 'd12').amount).toBe(8000);
+  });
+
+  it('Cancel leaves the typed amounts alone', async () => {
+    card('2027-01');
+    await screen.findByLabelText('Joe Blackbridge W2 net');
+    type('Joe Blackbridge W2 net', '30000');
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect((screen.getByLabelText('Joe Blackbridge W2 net') as HTMLInputElement).value).toBe('30,000.00');
+    expect(screen.queryByText('from Income tracker')).toBeNull();
+  });
+
+  it('Distributions missing from the tracker says so and keeps what was typed', async () => {
+    card('2027-02');
+    await screen.findByLabelText('Joe Blackbridge Distributions net');
+    type('Joe Blackbridge Distributions net', '7000');
+    type('Joe Blackbridge W2 net', '25000');
+    await open();
+    expect(within(region('Joe Blackbridge Distributions')).getByText(/Not in Income tracker/)).toBeInTheDocument();
+    expect(within(region('Joe Blackbridge W2')).getByText(/No deposits found/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Use bank amounts' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect((screen.getByLabelText('Joe Blackbridge Distributions net') as HTMLInputElement).value).toBe('7,000.00');
+    expect((screen.getByLabelText('Joe Blackbridge W2 net') as HTMLInputElement).value).toBe('25,000.00');
+  });
+});
+
+describe('budget analysis income', () => {
+  it('uses the plan month\'s Total net take home, not the old saved average', async () => {
+    db.tables.households = [{ id: HH, planning_data: { netIncome: '42216.63' } }];
+    db.tables.budget_month_funding.push({ household_id: HH, month: '2027-01', net_income: { 'Joe Blackbridge W2': 33760.78 }, one_offs: [{ id: '1', name: 'Gift', amount: 100 }], checking_balance: null, credit_card_due: null });
+    expect(await planNetTakeHome('2027-01', HH)).toBe(35353.09);
+    expect(await planNetTakeHome('2027-03', HH)).toBe(0);
+    expect(db.writes).toEqual([]);
   });
 });

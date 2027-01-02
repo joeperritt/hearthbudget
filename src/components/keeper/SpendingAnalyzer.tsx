@@ -193,8 +193,8 @@ export function SpendingAnalyzer({
             </h3>
             <p className="text-sm text-muted-foreground">
               We compare your monthly budget to Certified Financial Planner (CFP)
-              guidelines. To do that, we need your monthly take-home pay — enter
-              it on the Budget tab card, then tap Analyze again.
+              guidelines. To do that, we need this month's total net take home — enter
+              it in the net income section at the top of this screen, then tap Analyze again.
             </p>
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               Close
