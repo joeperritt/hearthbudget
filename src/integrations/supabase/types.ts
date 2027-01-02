@@ -197,6 +197,51 @@ export type Database = {
           },
         ]
       }
+      budget_month_funding: {
+        Row: {
+          checking_balance: number | null
+          created_at: string
+          credit_card_due: number | null
+          household_id: string
+          id: string
+          month: string
+          net_income: NonNullable<Json>
+          one_offs: NonNullable<Json>
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          checking_balance?: number | null
+          created_at?: string
+          credit_card_due?: number | null
+          household_id: string
+          id?: string
+          month: string
+          net_income?: NonNullable<Json>
+          one_offs?: NonNullable<Json>
+          updated_at?: string
+        }
+        Update: {
+          checking_balance?: number | null
+          created_at?: string
+          credit_card_due?: number | null
+          household_id?: string
+          id?: string
+          month?: string
+          net_income?: NonNullable<Json>
+          one_offs?: NonNullable<Json>
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "budget_month_funding_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       budget_month_snapshots: {
         Row: {
           categories: NonNullable<Json>

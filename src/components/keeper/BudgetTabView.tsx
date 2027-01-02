@@ -2,35 +2,19 @@ import { useEffect, useMemo, useState } from 'react';
 import { BudgetCategory, FixedExpense, GIVING_VARIABLE_CATEGORY, Transaction } from '@/types/budget';
 import { format } from 'date-fns';
 import { SettingsView } from './SettingsView';
-import { AlertCircle, ArrowLeft, Info, Pencil, Sparkles, Tags, Wallet, X } from 'lucide-react';
-import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
+import { AlertCircle, ArrowLeft, Sparkles, Tags, Wallet, X } from 'lucide-react';
+import { MonthFundingCard } from '@/components/budget/MonthFundingCard';
 import { Button } from '@/components/ui/button';
 import { filterForMonth, applyOverridesToCategories, applyOverridesToFixed, type MonthAmountOverrides } from '@/hooks/useBudgetData';
 import { SpendingAnalyzer } from './SpendingAnalyzer';
 import { BucketMappingSheet } from './BucketMappingSheet';
 import { useCategoryBucketMap } from '@/hooks/useCategoryBucketMap';
-import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useHouseholdFlags } from '@/hooks/useHouseholdFlags';
 import { CFP_BUCKETS } from '@/lib/cfpBuckets';
 import { BudgetBuilderStep, persistBudgetDrafts, type BucketCategoryDraft } from './BudgetBuilderStep';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { toast } from 'sonner';
-
-function fmt(n: number) {
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 }).format(n);
-}
-
-function formatWithCommas(value: string): string {
-  const num = value.replace(/[^0-9.]/g, '');
-  const parts = num.split('.');
-  parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return parts.join('.');
-}
-
-function parseNumeric(value: string): number {
-  return parseFloat(value.replace(/,/g, '')) || 0;
-}
 
 interface BudgetTabViewProps {
   categories: BudgetCategory[];
@@ -84,27 +68,8 @@ export function BudgetTabView({
   useEffect(() => {
     if (initialViewMonth) setViewMonthKey(initialViewMonth);
   }, [initialViewMonth]);
-  const [takeHomeInput, setTakeHomeInput] = useState(() => {
-    const total = (parseFloat(planningData.netIncome || '') || 0) + (parseFloat(planningData.katieNetIncome || '') || 0);
-    return total > 0 ? formatWithCommas(String(total)) : '';
-  });
-
   const activeMonthKey = format(currentMonth, 'yyyy-MM');
   const isPastMonth = viewMonthKey < activeMonthKey;
-  const [pastSnapshot, setPastSnapshot] = useState<any | null>(null);
-
-  useEffect(() => {
-    if (!isPastMonth || !householdId) { setPastSnapshot(null); return; }
-    let cancelled = false;
-    supabase.from('budget_month_snapshots' as any)
-      .select('*')
-      .eq('household_id', householdId)
-      .eq('month', viewMonthKey)
-      .maybeSingle()
-      .then(({ data }) => { if (!cancelled) setPastSnapshot(data); });
-    return () => { cancelled = true; };
-  }, [isPastMonth, householdId, viewMonthKey]);
-
   useEffect(() => {
     setViewMonthKey(format(currentMonth, 'yyyy-MM'));
   }, [currentMonth]);
@@ -118,8 +83,8 @@ export function BudgetTabView({
     [fixedExpenses, viewMonthKey, monthAmountOverrides],
   );
 
-  // Use the live input value for real-time surplus calculation
-  const totalTakeHome = parseNumeric(takeHomeInput);
+  // The saved average take-home still feeds the budget analyzer and builder; it is no longer edited here.
+  const totalTakeHome = (parseFloat(planningData.netIncome || '') || 0) + (parseFloat(planningData.katieNetIncome || '') || 0);
 
   // Breakdown by group — mirrors SettingsView footer logic so users see the
   // same numbers in both places.
@@ -134,10 +99,6 @@ export function BudgetTabView({
   const savingsTotal = savingsBuckets.reduce((s, e) => s + e.amount, 0) + savingsVarCats.reduce((s, c) => s + c.budgeted, 0);
   const titheTotal = titheItems.reduce((s, e) => s + e.amount, 0) + givingVarCats.reduce((s, c) => s + c.budgeted, 0);
   const budgetTotal = variableTotal + fixedTotal + savingsTotal + titheTotal;
-
-  // Surplus = take-home minus budget total, nothing else
-  const surplus = totalTakeHome - budgetTotal;
-  const isSurplus = surplus >= 0;
 
   // Count mappable items vs unmapped — every category & fixed expense needs a
   // user-chosen bucket. We no longer auto-resolve savings/tithe groups because
@@ -155,17 +116,6 @@ export function BudgetTabView({
     }
     return { total, mapped, unmapped: total - mapped };
   }, [monthCategories, monthFixedExpenses, bucketMap]);
-
-  const handleTakeHomeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const raw = e.target.value.replace(/[^0-9.,]/g, '');
-    setTakeHomeInput(formatWithCommas(raw));
-  };
-
-  const handleTakeHomeBlur = () => {
-    const val = parseNumeric(takeHomeInput);
-    // Store entire take-home in netIncome, clear katieNetIncome to prevent double-counting
-    onUpdatePlanningData({ ...planningData, netIncome: String(val), katieNetIncome: '0' });
-  };
 
   // Empty-state: show CTA when the household has no categories AND no fixed
   // expenses defined at all (most likely a user who took the "I'll set this
@@ -217,67 +167,21 @@ export function BudgetTabView({
         </div>
       )}
 
-      {/* Take-Home, Budget Total & Surplus/Deficit */}
+      {/* Last month's net income, this month's budget and the 1st-of-the-month transfer */}
       <div className="px-6 mt-4">
-        <div className="bg-card rounded-xl shadow-sm p-4 space-y-2">
-          <div className="flex justify-between items-center">
-            <span className="text-sm text-muted-foreground flex items-center gap-1">
-              Avg. Monthly Take-Home
-              <Popover>
-                <PopoverTrigger asChild>
-                  <button type="button" className="inline-flex items-center justify-center rounded-full w-4 h-4 hover:opacity-80 transition-opacity" aria-label="Income info">
-                    <Info className="w-3.5 h-3.5 text-amber-500" />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent side="bottom" align="start" className="w-72 text-xs text-muted-foreground">
-                  Enter your household's average monthly net (take-home) pay — the amount deposited into your accounts after taxes and deductions. This is used to calculate your monthly surplus or deficit against your total budget. If your income varies month to month, use a conservative average.
-                </PopoverContent>
-              </Popover>
-            </span>
-            <div className="flex items-center gap-1">
-              <span className="text-sm text-muted-foreground">$</span>
-              <input
-                type="text"
-                inputMode="decimal"
-                value={isPastMonth ? (pastSnapshot ? formatWithCommas(String(((pastSnapshot as any)?.transactions_summary?.takeHome) ?? totalTakeHome)) : takeHomeInput) : takeHomeInput}
-                onChange={handleTakeHomeChange}
-                onBlur={handleTakeHomeBlur}
-                placeholder="0"
-                disabled={isPastMonth}
-                className={`w-24 text-right text-sm font-semibold tabular-nums text-foreground bg-transparent border-b outline-none transition-colors py-0.5 ${isPastMonth ? 'border-transparent opacity-70' : 'border-amber-400/60 focus:border-amber-500'}`}
-              />
-              {!isPastMonth && <Pencil className="w-3 h-3 text-amber-500 flex-shrink-0" />}
-            </div>
-          </div>
-          <div className="border-t border-border pt-2 flex justify-between items-center">
-            <span className="text-sm text-muted-foreground">Variable</span>
-            <span className="text-sm font-medium tabular-nums text-foreground">{fmt(variableTotal)}</span>
-          </div>
-          <div className="flex justify-between items-center">
-            <span className="text-sm text-muted-foreground">Fixed</span>
-            <span className="text-sm font-medium tabular-nums text-foreground">{fmt(fixedTotal)}</span>
-          </div>
-          <div className="flex justify-between items-center">
-            <span className="text-sm text-muted-foreground">Savings Buckets</span>
-            <span className="text-sm font-medium tabular-nums text-foreground">{fmt(savingsTotal)}</span>
-          </div>
-          <div className="flex justify-between items-center">
-            <span className="text-sm text-muted-foreground">Tithe/Giving</span>
-            <span className="text-sm font-medium tabular-nums text-foreground">{fmt(titheTotal)}</span>
-          </div>
-          <div className="border-t border-border pt-2 flex justify-between items-center">
-            <span className="text-sm font-semibold text-foreground">Total Budget</span>
-            <span className="text-sm font-semibold tabular-nums text-foreground">{fmt(budgetTotal)}</span>
-          </div>
-          <div className="border-t border-border pt-2 flex justify-between items-center">
-            <span className="text-sm font-semibold text-foreground">
-              {isSurplus ? 'Monthly Surplus' : 'Monthly Deficit'}
-            </span>
-            <span className={`text-sm font-bold tabular-nums ${isSurplus ? 'text-green-600 dark:text-green-400' : 'text-destructive'}`}>
-              {isSurplus ? '+' : '-'}{fmt(Math.abs(surplus))}
-            </span>
-          </div>
-        </div>
+        <MonthFundingCard
+          key={viewMonthKey}
+          planMonth={viewMonthKey}
+          householdId={householdId}
+          budgetTotal={budgetTotal}
+          breakdown={[
+            { label: 'Variable', amount: variableTotal },
+            { label: 'Fixed', amount: fixedTotal },
+            { label: 'Savings Buckets', amount: savingsTotal },
+            { label: 'Tithe/Giving', amount: titheTotal },
+          ]}
+          readOnly={isPastMonth}
+        />
       </div>
 
 

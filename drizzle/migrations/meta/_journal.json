@@ -218,6 +218,13 @@
       "when": 1798828367662,
       "tag": "0030_protect_plain_workout_counts_tg_op",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798853824083,
+      "tag": "0031_budget_month_funding",
+      "breakpoints": true
     }
   ]
 }
